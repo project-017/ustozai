@@ -7,7 +7,7 @@ revoke all on all tables in schema public from anon, authenticated;
 grant usage on schema public to ustozai_app;
 grant select, insert, update, delete on all tables in schema public to ustozai_app;
 do $$ declare t text; begin
-  foreach t in array array['settings','users','students','assignments','questions','submissions','answers','photos','gaps','practices'] loop
+  foreach t in array array['settings','users','students','assignments','questions','submissions','answers','photos','gaps','practices','teachers','sessions','login_attempts'] loop
     execute format('drop policy if exists app on public.%I', t);
     execute format('create policy app on public.%I for all to ustozai_app using (true) with check (true)', t);
   end loop;

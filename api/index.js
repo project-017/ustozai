@@ -1,18 +1,19 @@
 import { sql } from '../lib/db.js';
-import { verifyInitData, safeEqual } from '../lib/telegram.js';
-import { onUpdate } from '../lib/hook.js';
+import { botToken, verifyInitData, safeEqual } from '../lib/telegram.js';
+import { bySession } from '../lib/auth.js';
+import { onUpdate, onTeacherUpdate } from '../lib/hook.js';
 import { cron } from '../lib/work.js';
-import { route, HttpError } from '../lib/routes.js';
+import { parentRoute, teacherRoute, doLogin, HttpError } from '../lib/routes.js';
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
 
 export async function handle(req) {
   const path = new URL(req.url).pathname.replace(/^\/api\/?/, '').replace(/\/$/, '');
   try {
-    if (path === 'hook') {
+    if (path === 'hook' || path === 'hook/ustoz') {
       if (!safeEqual(req.headers.get('x-telegram-bot-api-secret-token'), process.env.HOOK_SECRET)) return json({ error: 'forbidden' }, 403);
       // Xatoda ham 200: aks holda Telegram bir xil xabarni qayta-qayta yuboradi
-      await onUpdate(await req.json()).catch((e) => console.error('hook', e));
+      await (path === 'hook' ? onUpdate : onTeacherUpdate)(await req.json()).catch((e) => console.error('hook', e));
       return json({ ok: true });
     }
     if (path === 'cron') {
@@ -20,13 +21,21 @@ export async function handle(req) {
       await cron();
       return json({ ok: true });
     }
-    const who = verifyInitData(req.headers.get('x-init-data'));
+    const staff = path.startsWith('t/');
+    const who = verifyInitData(req.headers.get('x-init-data'), await botToken(staff ? 'teacher' : 'parent'));
     if (!who?.id) return json({ error: "Ilovani Telegram ichidan oching. Ochiq bo'lsa, yopib qayta kiring." }, 401);
+    const body = req.method === 'POST' ? (await req.json().catch(() => null)) || {} : {};
+    if (staff) {
+      if (path === 't/login' && req.method === 'POST') return json(await doLogin(who.id, body));
+      const teacher = await bySession(req.headers.get('x-session'), who.id);
+      if (!teacher) return json({ error: 'Login va parol bilan kiring', login: true }, 401);
+      const out = await teacherRoute(teacher, req.method, path, body);
+      return out instanceof Response ? out : json(out);
+    }
     const name = [who.first_name, who.last_name].filter(Boolean).join(' ').slice(0, 100);
     const [user] = await sql`insert into users (tg_id, name) values (${who.id}, ${name})
       on conflict (tg_id) do update set name = excluded.name returning *`;
-    const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
-    const out = await route(user, req.method, path, body || {});
+    const out = await parentRoute(user, req.method, path, body);
     return out instanceof Response ? out : json(out);
   } catch (e) {
     if (e instanceof HttpError) return json({ error: e.message }, e.status);

@@ -1,9 +1,30 @@
-import { html, api, $, $$, toast, shrink, day, hm, mark, bar, ask } from './ui.js';
+import { html, api, $, $$, toast, shrink, day, hm, isoDate, mark, meter, empty, ask } from './ui.js';
+
+const star = html`<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l3.1 6.6 7.1.9-5.2 5 1.3 7.1L12 17.9l-6.3 3.5L7 14.3l-5.2-5 7.1-.9z"/></svg>`;
+const arrow = html`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>`;
+const steps = (n) => html`<span class="steps" role="img" aria-label="3 bosqichdan ${n} tasi o'tildi">${[1, 2, 3].map((i) => html`<i class="${i <= n && 'on'}"></i>`)}</span>`;
+
+// 30 ta deraza = 30 kun. Qo'shilgan kundan boshlanadi, 30 kundan oshsa oxirgi 30 kun ko'rinadi.
+function house(since, days, fresh) {
+  const DAY = 864e5, today = isoDate(), gone = Math.round((new Date(today) - new Date(since)) / DAY);
+  const start = +new Date(since) + Math.max(0, gone - 29) * DAY, lit = new Set(days);
+  const wins = Array.from({ length: 30 }, (_, i) => {
+    const d = new Date(start + i * DAY).toISOString().slice(0, 10), on = lit.has(d);
+    return html`<rect class="win ${on && 'on'} ${d === today && 'now'} ${on && d === today && fresh && 'new'}" x="${39 + (i % 10) * 30}" y="${84 + Math.floor(i / 10) * 32}" width="18" height="21" rx="3"/>`;
+  });
+  return html`<svg class="house" viewBox="0 0 375 196" role="img" aria-label="Uyda 30 ta deraza bor, ${days.length} tasi yongan">
+    ${[[18, 30, 2], [52, 12, 2.6], [96, 38, 2], [150, 10, 2.2], [206, 34, 2.6], [262, 14, 2], [352, 44, 2.6], [14, 96, 2], [362, 110, 2]].map(([x, y, r]) => html`<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" opacity=".8"/>`)}
+    <path d="M22 72H353V190H22Z" fill="#3d57a6"/><path d="M58 40h22v26H58z" fill="#33498f"/>
+    <path d="M14 74Q12 60 30 60H345Q363 60 361 74Q352 84 340 76Q322 88 304 77Q280 86 262 76Q240 88 218 77Q196 85 176 76Q152 88 132 77Q110 86 92 76Q70 88 52 77Q34 88 14 74Z" fill="#fff"/><path d="M54 42q0-8 15-8t15 8z" fill="#fff"/>
+    <image href="/owl.svg" x="286" y="2" width="56" height="64"/>${wins}
+    <path d="M0 184Q60 170 130 180T260 178T375 182V197H0Z" fill="var(--bg)"/></svg>`;
+}
+const caption = (n) => (n ? `${n} ta deraza yondi. Har bir dars qilingan kun bitta derazani yoritadi.` : 'Birinchi topshiriqni bajaring, uyda birinchi chiroq yonadi.');
 
 export const parentViews = {
   register: (me, _, nav) => ({
-    body: html`<header class="sheet"><h1>${me.children.length ? "Yana bir farzand qo'shish" : 'Xush kelibsiz!'}</h1>
-      <p class="soft">${me.class_name}. Ilovadan ota-ona farzandi bilan birga foydalanadi.</p></header>
+    body: html`<header class="sheet welcome"><img src="/owl.svg" alt=""><div><h1>${me.children.length ? "Yana bir farzand qo'shish" : 'Salom, men Bilimdonman!'}</h1>
+      <p class="soft">${me.class_name}. Bu yerda ota-ona farzandi bilan birga dars qiladi.</p></div></header>
       <form data-act="register">
         <label class="f">Farzandingizning ism-familiyasi<input name="name" maxlength="60" autocomplete="off" required minlength="3" placeholder="Masalan: Aliyev Sardor"></label>
         ${!me.consent && html`<h2>Rozilik</h2>
@@ -24,10 +45,10 @@ export const parentViews = {
   async home(me, { c }, nav) {
     const kids = me.children;
     const kid = kids.find((k) => k.id === Number(c)) || kids[0];
-    const chips = html`<div class="chips">${kids.length > 1 && kids.map((k) => html`<button class="chip" data-act="kid" data-id="${k.id}" aria-pressed="${k.id === kid.id}">${k.name}</button>`)}</div>`;
-    const foot = html`<h2>Sozlamalar</h2><div class="card">
+    const chips = kids.length > 1 && html`<div class="chips">${kids.map((k) => html`<button class="chip" data-act="kid" data-id="${k.id}" aria-pressed="${k.id === kid.id}">${k.name}</button>`)}</div>`;
+    const foot = html`<details class="card" style="margin-top:28px"><summary><b>Sozlamalar</b></summary>
       ${me.ai && html`<label class="check"><input type="checkbox" data-change="ai" ${me.ai_ok && 'checked'}><span>Yozma ishlarni sun'iy intellekt (Google Gemini) tekshirsin</span></label>`}
-      <button class="btn alt wide" data-act="add">Yana farzand qo'shish</button></div>`;
+      <button class="btn alt wide" style="margin-top:10px" data-act="add">Yana farzand qo'shish</button></details>`;
     const on = {
       kid: (e, b) => nav.replace('home', { c: b.dataset.id }),
       add: () => nav.go('register'),
@@ -37,25 +58,28 @@ export const parentViews = {
       refresh: () => nav.reload(),
     };
     if (kid.status !== 'active') {
-      return { on, body: html`<header class="sheet"><h1>${kid.name}</h1><p class="soft">${me.class_name}</p></header>${chips}
-        <div class="card" style="margin-top:16px"><h3>So'rov ustozga yuborildi</h3><p class="soft">Ustoz tasdiqlagach, Telegram'da xabar keladi va topshiriqlar shu yerda ochiladi.</p>
+      return { on, body: html`<header class="sheet welcome"><img src="/owl.svg" alt=""><div><h1>${kid.name}</h1><p class="soft">${me.class_name}</p></div></header>${chips}
+        <div class="card"><h3>So'rov ustozga yuborildi</h3><p class="soft">Ustoz tasdiqlagach, Telegram'da xabar keladi va topshiriqlar shu yerda ochiladi.</p>
         <button class="btn alt wide" style="margin-top:12px" data-act="refresh">Yangilash</button></div>${foot}` };
     }
     const d = await api(`child/${kid.id}`);
     const todo = d.assignments.filter((a) => !a.status).reverse(), done = d.assignments.filter((a) => a.status);
     const fresh = todo.filter((a) => new Date(a.due_at) > new Date()), late = todo.filter((a) => new Date(a.due_at) <= new Date());
     const due = d.gaps.filter((g) => !g.closed && g.due), wait = d.gaps.filter((g) => !g.closed && !g.due), closed = d.gaps.filter((g) => g.closed);
-    const task = (a, isLate) => html`<button class="row" data-act="open" data-id="${a.id}"><span class="grow"><b>${a.subject}</b><span class="soft">${a.topic} · ${a.n} savol</span></span>
-      <span class="tag ${isLate ? 'no' : 'warn'}">${isLate ? 'kechikdi' : `${day(a.due_at)} ${hm(a.due_at)}`}</span></button>`;
-    return { on, body: html`<header class="sheet"><h1>${kid.name}</h1><p class="soft">${me.class_name}</p>
-        <div class="stats"><span><b>${d.stars}</b><span class="soft">yulduz</span></span><span><b>${done.length}</b><span class="soft">topshirilgan ish</span></span><span><b>${d.days}</b><span class="soft">faol kun</span></span></div></header>${chips}
-      <h2>Bajarish kerak</h2>
-      ${fresh.length ? html`<div class="list">${fresh.map((a) => task(a))}</div>` : html`<div class="card soft">Hozircha yangi topshiriq yo'q.</div>`}
-      ${late.length > 0 && html`<h2>Muddati o'tgan</h2><div class="list">${late.map((a) => task(a, true))}</div>`}
-      ${due.length > 0 && html`<h2>Qayta shug'ullanamiz</h2><div class="list">${due.map((g) => html`<button class="row" data-act="gap" data-id="${g.id}"><span class="grow"><b>${g.topic}</b><span class="soft">${g.subject}</span></span><span class="tag">${g.level}/3 bosqich</span></button>`)}</div>`}
-      ${wait.length > 0 && html`<h2>Keyingi takrorlash</h2><div class="list">${wait.map((g) => html`<div class="row"><span class="grow"><b>${g.topic}</b><span class="soft">${g.subject} · ${day(g.next_at)}</span></span><span class="tag">${g.level}/3 bosqich</span></div>`)}</div>`}
+    const task = (a, isLate) => html`<button class="card task" data-act="open" data-id="${a.id}"><span class="grow"><b>${a.subject}</b><span class="q">${a.topic}</span>
+      <span class="soft" style="display:block">${isLate ? "Muddati o'tgan, topshirsa bo'ladi" : `${day(a.due_at)} soat ${hm(a.due_at)} gacha`}, ${a.n} ta savol</span></span><span class="go">${arrow}</span></button>`;
+    // Bugungi chiroq birinchi marta ko'rsatilganda yonadi
+    const key = `lamp:${kid.id}`, today = isoDate(), seen = localStorage.getItem(key) === today;
+    if (d.days.includes(today)) localStorage.setItem(key, today);
+    return { on, body: html`<header class="sheet home"><div class="top"><div><h1>${kid.name}</h1><p class="soft">${me.class_name}</p></div><span class="stars" aria-label="${d.stars} yulduz">${star}${d.stars}</span></div>
+        ${house(d.student.since, d.days, !seen)}</header><p class="sill">${caption(d.days.length)}</p>${chips}
+      <h2>Bugungi vazifalar</h2>
+      ${fresh.length ? fresh.map((a) => task(a)) : empty("Hozircha yangi topshiriq yo'q. Chiqqanda guruhda xabar beraman.")}
+      ${due.length > 0 && html`<h2>Qayta shug'ullanamiz</h2>${due.map((g) => html`<button class="card task" data-act="gap" data-id="${g.id}"><span class="grow"><b>${g.topic}</b><span class="soft">${g.subject}</span>${steps(g.level)}</span><span class="go">${arrow}</span></button>`)}`}
+      ${late.length > 0 && html`<h2>Topshirilmay qolgan</h2>${late.map((a) => task(a, true))}`}
+      ${wait.length > 0 && html`<h2>Keyingi takrorlash</h2><div class="list">${wait.map((g) => html`<div class="row"><span class="grow"><b>${g.topic}</b><span class="soft">${g.subject}</span>${steps(g.level)}</span><span class="tag">${day(g.next_at)}</span></div>`)}</div>`}
+      ${d.bySubject.length > 0 && html`<h2>Fanlar bo'yicha natija</h2><div class="card">${d.bySubject.map((s) => meter(s.subject, s.pct))}</div>`}
       ${closed.length > 0 && html`<h2>O'zlashtirilgan mavzular</h2><div class="list">${closed.map((g) => html`<div class="row"><span class="grow"><b>${g.topic}</b><span class="soft">${g.subject}</span></span><span class="tag ok">o'zlashtirildi</span></div>`)}</div>`}
-      ${d.bySubject.length > 0 && html`<h2>Fanlar bo'yicha natija</h2><div class="card">${d.bySubject.map((s) => html`<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between"><span>${s.subject}</span><b>${s.pct}%</b></div>${bar(s.pct)}</div>`)}</div>`}
       ${done.length > 0 && html`<h2>Topshirilgan ishlar</h2><div class="list">${done.map((a) => html`<button class="row" data-act="open" data-id="${a.id}"><span class="grow"><b>${a.subject}</b><span class="soft">${a.topic}</span></span>
         ${a.status === 'done' ? mark(a.grade) : html`<span class="tag warn">tekshirilmoqda</span>`}</button>`)}</div>`}${foot}` };
   },
@@ -78,7 +102,7 @@ export const parentViews = {
           const r = await api(`practice/${p.id}`, { answers: p.questions.map((_, i) => f.get(`q${i}`) || '') });
           nav.show({
             body: html`<header class="sheet"><h1>${r.passed ? 'Barakalla!' : 'Yana ozgina mashq kerak'}</h1><p class="soft">${p.topic}: ${r.pct}%</p></header>
-              <div class="card" style="margin-top:16px">${r.closed ? "Bu mavzu to'liq o'zlashtirildi." : r.passed ? "Yaxshi natija. Esdan chiqmasligi uchun bu mavzu bir necha kundan keyin yana qaytadi." : 'Pastdagi izohlarni birga o\'qib chiqing. Ertaga shu mavzudan yangi mashq ochiladi.'}</div>
+              <div class="card">${r.closed ? "Bu mavzu to'liq o'zlashtirildi." : r.passed ? "Yaxshi natija. Esdan chiqmasligi uchun bu mavzu bir necha kundan keyin yana qaytadi." : 'Pastdagi izohlarni birga o\'qib chiqing. Ertaga shu mavzudan yangi mashq ochiladi.'}</div>
               ${r.questions.map((q, i) => answered(q, i))}<button class="btn wide" data-act="home">Bosh sahifa</button>`,
             on: { home: () => nav.home() },
           });
@@ -107,7 +131,7 @@ function answered(q, i) {
 
 function result({ assignment: a, submission: s, questions }) {
   return { on: {}, body: html`<header class="sheet"><p class="soft">${a.subject}</p><h1>${a.topic}</h1></header>
-    <div class="card result" style="margin-top:16px">${s.status === 'done' ? html`${mark(s.grade, true)}<div><h3>${s.pct}% to'g'ri</h3><p class="soft">${s.grade >= 4 ? 'Barakalla, shunday davom eting!' : "Xatolarni birga ko'rib chiqing, keyin takrorlash mashqini bajaring."}${s.late ? ' Kechikib topshirilgan.' : ''}</p></div>`
+    <div class="card result">${s.status === 'done' ? html`${mark(s.grade, true)}<div><h3>${s.pct}% to'g'ri</h3><p class="soft">${s.grade >= 4 ? 'Barakalla, shunday davom eting!' : "Xatolarni birga ko'rib chiqing, keyin takrorlash mashqini bajaring."}${s.late ? ' Kechikib topshirilgan.' : ''}</p></div>`
       : html`<div><h3>Topshirildi</h3><p class="soft">${s.status === 'ai' ? "Yozma javoblar tekshirilmoqda." : "Yozma javoblarni ustoz tekshiradi."} Baho chiqqanda Telegram'da xabar keladi.</p></div>`}</div>
     ${s.teacher_comment && html`<div class="card"><b>Ustoz izohi</b><p class="q">${s.teacher_comment}</p></div>`}
     ${questions.map(answered)}` };
@@ -118,8 +142,8 @@ function solve({ assignment: a, questions }, c, nav) {
   const read = (form) => { const f = new FormData(form); return Object.fromEntries(questions.map((q) => [q.id, String(f.get(`q${q.id}`) || '')])); };
   return {
     body: html`<header class="sheet"><p class="soft">${a.subject}</p><h1>${a.topic}</h1><p class="soft">Muddat: ${day(a.due_at)}, ${hm(a.due_at)}</p></header>
-      ${a.note && html`<div class="card q" style="margin-top:16px">${a.note}</div>`}
-      <form data-act="send" data-input="save" style="margin-top:16px">${questions.map((q, i) => question(q, i, `q${q.id}`))}<button class="btn wide">Topshirish</button>
+      ${a.note && html`<div class="card q">${a.note}</div>`}
+      <form data-act="send" data-input="save">${questions.map((q, i) => question(q, i, `q${q.id}`))}<button class="btn wide">Topshirish</button>
       <p class="soft" style="margin-top:8px;text-align:center">Topshirgandan keyin javobni o'zgartirib bo'lmaydi.</p></form>`,
     ready(root) {
       let d; try { d = JSON.parse(localStorage.getItem(key) || '{}'); } catch { d = {}; }

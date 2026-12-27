@@ -1,22 +1,23 @@
-import { tgApp, $, $$, html, api, toast } from './ui.js';
-import { parentViews } from './parent.js';
-import { teacherViews } from './teacher.js';
+import { tgApp, $, $$, html, api, toast, session } from './ui.js';
+
+const { app, owl } = document.body.dataset, staff = app === 'teacher';
+const views = staff ? (await import('./teacher.js')).teacherViews : (await import('./parent.js')).parentViews;
 
 const icon = (d) => html`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const TABS = [
   ['today', 'Bugun', 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'],
   ['assignments', 'Topshiriqlar', 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h3'],
+  ['stats', 'Tahlil', 'M5 20V11M12 20V4M19 20v-6'],
   ['students', "O'quvchilar", 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.5 2.5-6 6-6s6 2.5 6 6M16 5a3 3 0 0 1 0 6M18 14.5c2 .8 3 2.8 3 5.5'],
-  ['settings', 'Sozlamalar', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4'],
+  ['more', 'Boshqaruv', 'M4 7h16M4 12h16M4 17h16'],
 ];
 let me, stack = [], current = {}, turn = 0;
 const root = $('#app');
-const views = () => (me.role === 'teacher' ? teacherViews : parentViews);
 
 function theme() {
   const dark = tgApp?.initData ? tgApp.colorScheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  if (tgApp?.isVersionAtLeast?.('6.1')) { const c = dark ? '#1a2130' : '#ffffff'; tgApp.setHeaderColor(c); tgApp.setBackgroundColor(dark ? '#10151f' : '#f2f5fa'); }
+  if (tgApp?.isVersionAtLeast?.('6.1')) { const s = getComputedStyle(document.documentElement); tgApp.setHeaderColor(s.getPropertyValue('--hero').trim()); tgApp.setBackgroundColor(s.getPropertyValue('--bg').trim()); }
 }
 
 const nav = {
@@ -25,13 +26,14 @@ const nav = {
     const [name, args] = stack.at(-1), my = ++turn;
     tgApp?.BackButton?.[stack.length > 1 ? 'show' : 'hide']?.();
     const bar = $('#tabs');
-    bar.hidden = me.role !== 'teacher';
+    bar.hidden = !staff || !me || me.must_change;
     if (!bar.hidden) bar.innerHTML = html`${TABS.map(([k, l, d]) => html`<button data-tab="${k}" ${stack[0][0] === k && 'aria-current=page'}>${icon(d)}${l}</button>`)}`;
-    root.innerHTML = `<p class="load">${name === 'gap' ? 'Mashq tayyorlanmoqda…' : 'Yuklanmoqda…'}</p>`;
+    root.innerHTML = `<p class="load"><img src="${owl}" alt="">${name === 'gap' ? 'Mashq tayyorlanmoqda…' : 'Yuklanmoqda…'}</p>`;
     try {
-      const v = await views()[name](me, args, nav);
+      const v = await views[name](me, args, nav);
       if (my === turn) nav.show(v);
     } catch (e) {
+      if (e.login) return;
       if (my === turn) nav.show({ body: html`<div class="card" style="margin-top:20px"><p>${e.message}</p><div class="btns"><button class="btn alt" data-act="retry">Qayta urinish</button></div></div>`, on: { retry: () => nav.render() } });
     }
   },
@@ -41,12 +43,13 @@ const nav = {
   home() { stack.length = 1; return nav.render(); },
   tab(name) { stack = [[name, {}]]; return nav.render(); },
   refresh: () => nav.render(),
-  async me() { me = await api('me'); },
+  async me() { me = await api(staff ? 't/me' : 'me'); },
+  login() { me = null; stack = [['login', {}]]; return nav.render(); },
   async reload() { await nav.me(); start(); await nav.render(); },
 };
 
 function start() {
-  stack = me.role === 'teacher' ? [['today', {}]] : [[me.children.length ? 'home' : 'register', {}]];
+  stack = staff ? [[me.must_change ? 'password' : 'today', {}]] : [[me.children.length ? 'home' : 'register', {}]];
 }
 
 let busy = false;
@@ -69,15 +72,17 @@ $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-
 theme();
 tgApp?.ready?.(); tgApp?.expand?.();
 tgApp?.onEvent?.('themeChanged', theme);
+// Sessiya tugagan yoki yopilgan bo'lsa, istalgan so'rovdan keyin kirish sahifasi ochiladi
+addEventListener('need-login', () => { session.set(''); if (stack[0]?.[0] !== 'login') setTimeout(nav.login); });
 tgApp?.BackButton?.onClick?.(() => { if (!busy) nav.back(); });
 try {
   await nav.me(); start();
   const q = new URLSearchParams(location.search);
-  if (me.role === 'teacher') { if (q.get('s')) stack.push(['review', { id: q.get('s') }]); } else if (me.children.length) {
+  if (staff) { if (!me.must_change && q.get('v') === 'stats') stack = [['stats', {}]]; if (!me.must_change && q.get('s')) stack.push(['review', { id: q.get('s') }]); } else if (me.children.length) {
     if (q.get('c')) stack = [['home', { c: q.get('c') }]];
     if (q.get('a') && q.get('c')) stack.push(['task', { c: q.get('c'), a: q.get('a') }]);
   }
   await nav.render();
 } catch (e) {
-  root.innerHTML = html`<div class="card" style="margin-top:20px"><h3>Ilova ochilmadi</h3><p>${e.message}</p><p class="soft">Telegram'da @ustozdastyorbot botini ochib, «Ilovani ochish» tugmasini bosing.</p></div>`;
+  if (!e.login) root.innerHTML = html`<div class="card" style="margin-top:20px"><h3>Ilova ochilmadi</h3><p>${e.message}</p><p class="soft">Telegram'da botni ochib, «Ilovani ochish» tugmasini bosing.</p></div>`;
 }

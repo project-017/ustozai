@@ -1,4 +1,4 @@
-import { html, api, $, $$, toast, shrink, day, hm, isoDate, mark, bar, photoUrl, ask, tgApp } from './ui.js';
+import { html, api, $, $$, toast, shrink, day, hm, isoDate, mark, meter, empty, photoUrl, ask, tgApp, session } from './ui.js';
 
 const TYPES = { choice: 'Variantli', short: 'Qisqa javob', open: 'Yozma ish' };
 const STATUS = { draft: ['qoralama', ''], scheduled: ['rejada', 'warn'], published: ['chiqqan', 'ok'] };
@@ -16,23 +16,59 @@ Variantsiz savolda A-D qatorlarini yozma.`;
 const workRow = (w, act = 'review') => html`<button class="row" data-act="${w.sid ? act : ''}" data-id="${w.sid}" ${!w.sid && 'disabled'}><span class="grow"><b>${w.name || w.subject}</b>${w.topic && html`<span class="soft">${w.topic}</span>`}${w.late && html`<span class="soft">kechikib topshirgan</span>`}</span>
   ${w.status === 'done' ? mark(w.grade) : w.status ? html`<span class="tag warn">${w.status === 'ai' ? 'AI tekshirmoqda' : 'tekshirish kerak'}</span>` : html`<span class="tag no">topshirmagan</span>`}</button>`;
 
+const cell = (m) => (!m ? html`<span class="soft" aria-label="topshirmagan">–</span>` : html`<button data-act="review" data-id="${m.sid}">${m.status === 'done' ? mark(m.grade) : html`<span class="wait">${m.status === 'ai' ? 'AI' : 'ko\'rish'}</span>`}</button>`);
+const shortDay = (d) => `${+d.slice(8)}.${d.slice(5, 7)}`;
+const creds = (r) => html`<div class="card"><h3>Kirish ma'lumotlari</h3><p class="soft">Parol faqat hozir ko'rinadi. Nusxalab, ustozning o'ziga shaxsiy xabarda yuboring.</p>
+  <p class="cred" id="cred">Bot: @${r.bot}<br>Login: <b>${r.login}</b><br>Parol: <b>${r.password}</b></p><button class="btn wide" data-act="copy">Nusxalash</button></div>`;
+
 export const teacherViews = {
+  login: (me, _, nav) => ({
+    body: html`<div class="login"><div><img src="/ustoz/owl.svg" alt=""><h1>Bilimdon Ustoz</h1><p class="soft">Sinf jurnali, topshiriqlar va tahlil. Faqat ustozlar uchun.</p></div>
+      <form data-act="login"><label class="f">Login<input name="l" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="30"></label>
+        <label class="f">Parol<input name="p" type="password" autocomplete="current-password" required maxlength="100"></label>
+        <label class="check"><input type="checkbox" data-change="eye">Parolni ko'rsatish</label>
+        <p class="err" role="alert"></p><button class="btn wide">Kirish</button></form></div>`,
+    on: {
+      eye: (e, c) => { $('[name=p]').type = c.checked ? 'text' : 'password'; },
+      async login(e, f) {
+        $('.err').textContent = '';
+        try { session.set((await api('t/login', { login: f.l.value, password: f.p.value })).token); } catch (x) { $('.err').textContent = x.message; return; }
+        await nav.reload();
+      },
+    },
+  }),
+
+  password: (me, _, nav) => ({
+    body: html`<header class="sheet"><h1>${me.must_change ? "O'zingizga yangi parol qo'ying" : 'Parolni almashtirish'}</h1><p class="soft">${me.must_change ? 'Sizga berilgan parol vaqtinchalik. Endi uni faqat o\'zingiz biladiganiga almashtiring.' : 'Boshqa qurilmalardagi kirishlar yopiladi.'}</p></header>
+      <form data-act="save"><label class="f">Hozirgi parol<input name="o" type="password" autocomplete="current-password" required></label>
+        <label class="f">Yangi parol, kamida 8 ta belgi<input name="n" type="password" autocomplete="new-password" minlength="8" maxlength="100" required></label>
+        <label class="f">Yangi parol yana bir marta<input name="r" type="password" autocomplete="new-password" required></label><button class="btn wide" style="margin-top:16px">Parolni saqlash</button></form>`,
+    on: {
+      async save(e, f) {
+        if (f.n.value !== f.r.value) throw new Error('Yangi parollar bir xil emas');
+        await api('t/password', { old: f.o.value, next: f.n.value }); toast('Parol almashtirildi'); await nav.reload();
+      },
+    },
+  }),
+
   async today(me, _, nav) {
     const d = await api('t/home');
     return {
-      body: html`<header class="sheet"><h1>${me.class_name}</h1><p class="soft">${d.students} o'quvchi · ${me.group ? `guruh: ${me.group}` : 'guruh ulanmagan'}</p></header>
-        ${!me.group && html`<div class="card note warn" style="margin-top:16px"><b>Botni sinf guruhiga qo'shing.</b> Shundan keyin topshiriqlar guruhga chiqadi va ota-onalar ro'yxatdan o'tadi.
-          <button class="btn wide" style="margin-top:10px" data-act="group">Guruhga qo'shish</button></div>`}
-        <button class="btn wide" style="margin-top:16px" data-act="new">Yangi topshiriq</button>
+      body: html`<header class="sheet"><h1>${me.class_name}</h1><p class="soft">${isoDate().split('-').reverse().join('.')}, ${d.students} o'quvchi</p></header>
+        ${!me.group && html`<div class="card"><h3>Sinf guruhini ulang</h3><p class="soft">Ota-onalar boti (@${me.parent_bot}) guruhga qo'shilgach, topshiriqlar guruhga chiqadi va ota-onalar ro'yxatdan o'tadi.</p>
+          <button class="btn wide" style="margin-top:12px" data-act="group">Guruhga qo'shish</button></div>`}
+        <button class="btn ${!me.group && 'alt'} wide" data-act="new">Yangi topshiriq</button>
         ${d.pending.length > 0 && html`<h2>Yangi so'rovlar</h2><div class="list">${d.pending.map((p) => html`<div class="row"><span class="grow"><b>${p.name}</b><span class="soft">ota-ona: ${p.parent}</span></span>
           <button class="btn bad small" data-act="reject" data-id="${p.id}">Rad etish</button><button class="btn small" data-act="approve" data-id="${p.id}">Qabul</button></div>`)}</div>`}
         ${d.review.length > 0 && html`<h2>Tekshirishingiz kerak</h2><div class="list">${d.review.map((r) => html`<button class="row" data-act="review" data-id="${r.id}"><span class="grow"><b>${r.name}</b><span class="soft">${r.subject}: ${r.topic}</span></span><span class="tag warn">tekshirish</span></button>`)}</div>`}
-        <h2>Faol topshiriqlar</h2>
-        ${d.today.length ? html`<div class="list">${d.today.map((a) => html`<button class="row" data-act="open" data-id="${a.id}"><span class="grow"><b>${a.subject}</b><span class="soft">${a.topic} · ${day(a.due_at)} ${hm(a.due_at)} gacha</span>${bar(d.students ? a.n * 100 / d.students : 0)}</span><span class="tag">${a.n}/${d.students}</span></button>`)}</div>` : html`<div class="card soft">Bugun faol topshiriq yo'q.</div>`}
-        ${d.hard.length > 0 && html`<h2>Sinf qiynalgan mavzular (7 kun)</h2><div class="card">${d.hard.map((h) => html`<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;gap:8px"><span>${h.skill} <span class="soft">${h.subject}</span></span><b>${h.pct}%</b></div>${bar(h.pct)}</div>`)}</div>`}
-        <div class="btns"><button class="btn alt" data-act="announce">E'lon yuborish</button><button class="btn alt" data-act="report">Hisobot</button></div>`,
+        <h2>Bugungi jurnal</h2>
+        ${!d.today.length ? empty("Bugun faol topshiriq yo'q. Topshiriq chiqqach, kim topshirgani va bahosi shu yerda ko'rinadi.") : html`
+          ${d.journal.length > 0 && html`<div class="journal"><table><thead><tr><th scope="col">O'quvchi</th>${d.today.map((a) => html`<th scope="col">${a.subject}</th>`)}</tr></thead>
+            <tbody>${d.journal.map((s) => html`<tr><th scope="row">${s.name}</th>${d.today.map((a) => html`<td>${cell(s.marks[a.id])}</td>`)}</tr>`)}</tbody></table></div>`}
+          <div class="list" style="margin-top:12px">${d.today.map((a) => html`<button class="row" data-act="open" data-id="${a.id}"><span class="grow"><b>${a.subject}</b><span class="soft">${a.topic}</span><span class="soft">${day(a.due_at)} ${hm(a.due_at)} gacha</span></span><span class="tag">${a.n}/${d.students}</span></button>`)}</div>`}
+        <div class="btns"><button class="btn alt" data-act="announce">E'lon yuborish</button><button class="btn alt" data-act="report">Bugungi hisobot</button></div>`,
       on: {
-        group: () => tgApp.openTelegramLink(`https://t.me/ustozdastyorbot?startgroup=sinf`),
+        group: () => tgApp.openTelegramLink(`https://t.me/${me.parent_bot}?startgroup=sinf`),
         new: () => nav.go('edit'),
         open: (e, b) => nav.go('assignment', { id: b.dataset.id }),
         review: (e, b) => nav.go('review', { id: b.dataset.id }),
@@ -44,12 +80,81 @@ export const teacherViews = {
     };
   },
 
+  async stats(me, { days = 7 }, nav) {
+    const d = await api(`t/stats/${days}`), k = d.kpi;
+    const max = Math.max(1, ...d.grades.map((g) => g.n));
+    const subj = d.subjects.map((s) => s.subject);
+    const plot = (key, title) => html`<div class="card"><h3>${title}</h3><div class="plot">${d.days.map((x, i) => html`<button data-act="pick" data-i="${i}" aria-label="${shortDay(x.date)}: ${x[key] === null ? "ma'lumot yo'q" : `${x[key]}%`}"><i style="height:${x[key] || 0}%"></i></button>`)}</div>
+      <div class="xax"><span>${shortDay(d.days[0].date)}</span><span>${shortDay(d.days.at(-1).date)}</span></div><p class="read" data-read="${key}">Kunni tanlang, aniq raqam chiqadi.</p></div>`;
+    return {
+      body: html`<header class="sheet"><h1>Tahlil</h1><p class="soft">Muddati kelgan topshiriqlar bo'yicha</p></header>
+        <div class="chips">${[7, 14, 30].map((n) => html`<button class="chip" data-act="range" data-n="${n}" aria-pressed="${n === Number(days)}">${n} kun</button>`)}</div>
+        ${!k.expected ? empty("Bu davrda topshiriq bo'lmagan. Birinchi topshiriqlar yakunlangach, tahlil shu yerda paydo bo'ladi.") : html`
+        <div class="kpis"><div><b>${k.rate}%</b><span class="soft">topshirildi (${k.done}/${k.expected})</span></div><div><b>${k.avg === null ? '–' : `${k.avg}%`}</b><span class="soft">o'rtacha natija</span></div>
+          <div><b>${k.late}</b><span class="soft">kechikkan ish</span></div><div><b>${k.practice}</b><span class="soft">takrorlash mashqi, ${k.practice_ok} tasi muvaffaqiyatli</span></div>
+          <div><b>${k.gaps_open}</b><span class="soft">ochiq bo'shliq</span></div><div><b>${k.gaps_closed}</b><span class="soft">o'zlashtirilgan mavzu</span></div></div>
+        ${d.attention.length > 0 && html`<h2>E'tibor kerak</h2><div class="list">${d.attention.map((s) => html`<button class="row" data-act="student" data-id="${s.id}"><span class="grow"><b>${s.name}</b><span class="soft">${s.missed ? `${s.missed} ta ish topshirilmagan` : 'hammasini topshirgan'}</span></span>${s.avg !== null && html`<span class="tag ${s.avg < 56 && 'no'}">${s.avg}%</span>`}</button>`)}</div>`}
+        <h2>Kunlar bo'yicha</h2>${plot('rate', 'Topshirilgan ishlar ulushi')}${plot('avg', "O'rtacha natija")}
+        ${d.hard.length > 0 && html`<h2>Sinf qiynalgan mavzular</h2><div class="card">${d.hard.map((h) => meter(h.skill, h.pct, h.subject))}</div>`}
+        <h2>Fanlar bo'yicha o'rtacha natija</h2><div class="card">${d.subjects.map((s) => meter(s.subject, s.avg, `${s.done}/${s.expected} topshirilgan`))}</div>
+        <h2>Baholar soni</h2><div class="card">${d.grades.map((g) => html`<div class="meter"><div><span>«${g.grade}» baho</span><b>${g.n}</b></div><div class="bar"><i style="width:${100 * g.n / max}%"></i></div></div>`)}</div>
+        <h2>O'quvchi va fanlar</h2><div class="journal heat"><table><thead><tr><th scope="col">O'quvchi</th>${subj.map((s) => html`<th scope="col">${s}</th>`)}</tr></thead>
+          <tbody>${d.students.map((s) => html`<tr><th scope="row">${s.name}</th>${subj.map((x) => { const v = s.subjects[x] ?? null; return html`<td style="${v !== null && `background:color-mix(in srgb, var(--fill) ${Math.round(v * .45)}%, var(--paper))`}">${v === null ? '–' : v}</td>`; })}</tr>`)}</tbody></table></div>
+        <p class="soft" style="margin-top:8px">Raqamlar o'rtacha foiz. Katak qanchalik to'q bo'lsa, natija shuncha yuqori.</p>`}`,
+      on: {
+        range: (e, b) => nav.replace('stats', { days: b.dataset.n }),
+        student: (e, b) => nav.go('student', { id: b.dataset.id }),
+        pick(e, b) {
+          const x = d.days[b.dataset.i];
+          $$('.plot button').forEach((y) => y.classList.toggle('on', y.dataset.i === b.dataset.i));
+          $('[data-read=rate]').textContent = x.rate === null ? `${shortDay(x.date)}: topshiriq bo'lmagan` : `${shortDay(x.date)}: ${x.rate}% (${x.done}/${x.expected} ish)`;
+          $('[data-read=avg]').textContent = x.avg === null ? `${shortDay(x.date)}: baho yo'q` : `${shortDay(x.date)}: o'rtacha ${x.avg}%`;
+        },
+      },
+    };
+  },
+
+  more: (me, _, nav) => ({
+    body: html`<header class="sheet"><h1>${me.name}</h1><p class="soft">${me.is_admin ? 'Bosh ustoz' : 'Ustoz'}, login: ${me.login}</p></header><div class="list">
+      ${[me.is_admin && ['teachers', 'Ustozlar', "Boshqa ustozlarga login va parol ochish"], ['announce', "E'lon yuborish", 'Guruhga yoki har bir ota-onaga'], ['csv', 'Baholar jurnali', 'Excel uchun fayl bot chatiga keladi'],
+        me.is_admin && ['settings', 'Sozlamalar', "Sinf nomi, vaqtlar, fanlar, sun'iy intellekt"], ['password', 'Parolni almashtirish', "Shubha bo'lsa, darhol almashtiring"]].filter(Boolean)
+    .map(([k, t, s]) => html`<button class="row" data-act="go" data-to="${k}"><span class="grow"><b>${t}</b><span class="soft">${s}</span></span></button>`)}</div>
+      <button class="btn bad wide" style="margin-top:16px" data-act="out">Chiqish</button>`,
+    on: {
+      go: async (e, b) => { if (b.dataset.to !== 'csv') return nav.go(b.dataset.to); await api('t/export', {}); return toast('Jurnal bot chatiga fayl qilib yuborildi'); },
+      out: async () => { if (await ask('Hisobdan chiqasizmi? Qayta kirguncha bot sizga hisobot yubormaydi.')) { await api('t/logout', {}); session.set(''); await nav.login(); } },
+    },
+  }),
+
+  async teachers(me, _, nav) {
+    const l = await api('t/teachers');
+    const show = (r) => nav.show({ body: html`<header class="sheet"><h1>Login tayyor</h1></header>${creds(r)}<button class="btn alt wide" data-act="done">Ustozlar ro'yxatiga qaytish</button>`,
+      on: { done: () => nav.refresh(), copy: async () => { await navigator.clipboard.writeText($('#cred').innerText); toast('Nusxalandi'); } } });
+    const act = (b, action) => api(`t/teachers/${b.dataset.id}`, { action });
+    return {
+      body: html`<header class="sheet"><h1>Ustozlar</h1><p class="soft">Qo'shilgan ustoz topshiriq tuzadi, tekshiradi va barcha baholarni ko'radi. Sozlamalar va ustozlar ro'yxati faqat sizda qoladi.</p></header>
+        <form class="card" data-act="add"><h3>Yangi ustoz qo'shish</h3><label class="f">Ism-familiya<input name="n" required minlength="3" maxlength="60" autocomplete="off"></label>
+          <label class="f">Login (lotin harflari va raqam)<input name="l" required minlength="3" maxlength="30" pattern="[A-Za-z0-9._\\-]+" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="masalan: nodira"></label>
+          <button class="btn wide" style="margin-top:14px">Login va parol yaratish</button></form>
+        <h2>Ro'yxat</h2>${l.map((t) => html`<div class="card"><div style="display:flex;gap:10px;align-items:center"><span style="flex:1;min-width:0"><h3>${t.name}</h3><span class="soft">login: ${t.login}</span></span>
+          <span class="tag ${!t.active ? 'no' : t.must_change ? 'warn' : 'ok'}">${t.me ? 'siz' : !t.active ? 'yopilgan' : t.must_change ? 'hali kirmagan' : 'faol'}</span></div>
+          ${!t.me && html`<div class="btns"><button class="btn alt small" data-act="reset" data-id="${t.id}">Yangi parol</button><button class="btn alt small" data-act="${t.active ? 'block' : 'unblock'}" data-id="${t.id}">${t.active ? 'Kirishni yopish' : 'Kirishni ochish'}</button><button class="btn bad small" data-act="del" data-id="${t.id}">O'chirish</button></div>`}</div>`)}`,
+      on: {
+        add: async (e, f) => show(await api('t/teachers', { name: f.n.value, login: f.l.value })),
+        reset: async (e, b) => { if (await ask('Eski parol ishlamay qoladi. Yangi parol yaratilsinmi?')) show(await act(b, 'reset')); },
+        block: async (e, b) => { await act(b, 'block'); toast('Kirish yopildi'); await nav.refresh(); },
+        unblock: async (e, b) => { await act(b, 'unblock'); toast('Kirish ochildi'); await nav.refresh(); },
+        del: async (e, b) => { if (await ask("Ustoz ro'yxatdan o'chirilsinmi? U tuzgan topshiriqlar qoladi.")) { await act(b, 'delete'); await nav.refresh(); } },
+      },
+    };
+  },
+
   async assignments(me, _, nav) {
     const l = await api('t/assignments');
     return {
       body: html`<header class="sheet"><h1>Topshiriqlar</h1><p class="soft">Oldindan tuzib qo'ysangiz, vaqti kelganda o'zi chiqadi.</p></header>
-        <button class="btn wide" style="margin:16px 0" data-act="new">Yangi topshiriq</button>
-        ${l.length ? html`<div class="list">${l.map((a) => html`<button class="row" data-act="open" data-id="${a.id}" data-st="${a.status}"><span class="grow"><b>${a.subject}</b><span class="soft">${a.topic}${a.publish_at && ` · ${day(a.publish_at)} ${hm(a.publish_at)}`}</span></span><span class="tag ${STATUS[a.status][1]}">${a.status === 'published' ? `${a.n} ta ish` : STATUS[a.status][0]}</span></button>`)}</div>` : html`<div class="card soft">Hali topshiriq yo'q. Birinchisini tuzing.</div>`}`,
+        <button class="btn wide" style="margin-bottom:16px" data-act="new">Yangi topshiriq</button>
+        ${l.length ? html`<div class="list">${l.map((a) => html`<button class="row" data-act="open" data-id="${a.id}" data-st="${a.status}"><span class="grow"><b>${a.subject}</b><span class="soft">${a.topic}</span>${a.publish_at && html`<span class="soft">${day(a.publish_at)} ${hm(a.publish_at)}</span>`}</span><span class="tag ${STATUS[a.status][1]}">${a.status === 'published' ? `${a.n} ta ish` : STATUS[a.status][0]}</span></button>`)}</div>` : empty("Hali topshiriq yo'q. Birinchisini tuzing.")}`,
       on: { new: () => nav.go('edit'), open: (e, b) => nav.go(b.dataset.st === 'published' ? 'assignment' : 'edit', { id: b.dataset.id }) },
     };
   },
@@ -157,7 +262,7 @@ export const teacherViews = {
     const s = await api(`t/s/${id}`);
     return {
       body: html`<header class="sheet"><p class="soft">${s.subject}: ${s.topic}</p><h1>${s.name}</h1></header>
-        <form data-act="save" style="margin-top:16px">${s.answers.map((a, i) => html`<div class="card" data-id="${a.id}"><p class="soft">${i + 1}. ${TYPES[a.type]}</p><p class="q"><b>${a.text}</b></p>
+        <form data-act="save">${s.answers.map((a, i) => html`<div class="card" data-id="${a.id}"><p class="soft">${i + 1}. ${TYPES[a.type]}</p><p class="q"><b>${a.text}</b></p>
           <div class="note">${a.given || (a.photo ? 'Rasm yuborilgan' : 'Javob yozilmagan')}</div>${a.photo && html`<div data-ph="${a.id}"></div>`}
           ${a.answer && html`<p class="soft" style="margin-top:8px">${a.type === 'open' ? 'Namuna' : "To'g'ri javob"}: ${a.answer}</p>`}
           <label class="f">Ball (0–100%)<input type="number" data-s min="0" max="100" inputmode="numeric" required value="${a.score === null ? '' : Math.round(a.score * 100)}"></label>
@@ -183,11 +288,9 @@ export const teacherViews = {
     const l = await api('t/students');
     return {
       body: html`<header class="sheet"><h1>O'quvchilar</h1><p class="soft">${l.filter((s) => s.status === 'active').length} nafar</p></header>
-        <button class="btn alt wide" style="margin:16px 0" data-act="csv">Baholar jurnalini olish</button>
-        ${l.length ? html`<div class="list">${l.map((s) => html`<button class="row" data-act="open" data-id="${s.id}"><span class="grow"><b>${s.name}</b><span class="soft">${s.status === 'pending' ? 'tasdiqlash kutilmoqda' : `${s.n} ta ish${s.gaps ? ` · ${s.gaps} ta bo'shliq` : ''}`}</span></span>${s.avg !== null && html`<b>${s.avg.toFixed(1)}</b>`}</button>`)}</div>` : html`<div class="card soft">Ota-onalar guruhdagi tugma orqali ro'yxatdan o'tgach, shu yerda ko'rinadi.</div>`}`,
+        ${l.length ? html`<div class="list">${l.map((s) => html`<button class="row" data-act="open" data-id="${s.id}"><span class="grow"><b>${s.name}</b><span class="soft">${s.status === 'pending' ? 'tasdiqlash kutilmoqda' : `${s.n} ta ish${s.gaps ? `, ${s.gaps} ta bo'shliq` : ''}`}</span></span>${s.avg !== null && html`<b>${s.avg.toFixed(1)}</b>`}</button>`)}</div>` : empty("Ota-onalar guruhdagi tugma orqali ro'yxatdan o'tgach, shu yerda ko'rinadi.")}`,
       on: {
         open: (e, b) => nav.go('student', { id: b.dataset.id }),
-        csv: async () => { await api('t/export', {}); toast('Jurnal bot chatiga fayl qilib yuborildi'); },
       },
     };
   },
@@ -197,12 +300,14 @@ export const teacherViews = {
     const act = async (b) => { await api(`t/student/${id}`, b); };
     return {
       body: html`<header class="sheet"><h1>${s.name}</h1><p class="soft">ota-ona: ${s.parent}</p></header>
-        ${s.status === 'pending' && html`<button class="btn wide" style="margin-top:16px" data-act="ok">Sinfga qabul qilish</button>`}
-        <h2>Bilimidagi bo'shliqlar</h2>${s.gaps.length ? html`<div class="list">${s.gaps.map((g) => html`<div class="row"><span class="grow"><b>${g.topic}</b><span class="soft">${g.subject} · ${g.n} marta mashq qilgan</span></span><span class="tag ${g.closed ? 'ok' : 'warn'}">${g.closed ? "o'zlashtirdi" : `${g.level}/3 bosqich`}</span></div>`)}</div>` : html`<div class="card soft">Hozircha bo'shliq aniqlanmagan.</div>`}
+        ${s.status === 'pending' && html`<button class="btn wide" data-act="ok">Sinfga qabul qilish</button>`}
+        ${s.status === 'active' && html`<button class="btn alt wide" data-act="report">Haftalik natijani ota-onaga yuborish</button>`}
+        <h2>Bilimidagi bo'shliqlar</h2>${s.gaps.length ? html`<div class="list">${s.gaps.map((g) => html`<div class="row"><span class="grow"><b>${g.topic}</b><span class="soft">${g.subject}, ${g.n} marta mashq qilgan</span></span><span class="tag ${g.closed ? 'ok' : 'warn'}">${g.closed ? "o'zlashtirdi" : `${g.level}/3 bosqich`}</span></div>`)}</div>` : html`<div class="card soft">Hozircha bo'shliq aniqlanmagan.</div>`}
         <h2>Ishlari</h2>${s.works.length ? html`<div class="list">${s.works.map((w) => workRow(w))}</div>` : html`<div class="card soft">Hali topshiriq chiqmagan.</div>`}
         <h2>Ma'lumot</h2><form class="card" data-act="rename"><label class="f" style="margin-top:0">Ism-familiya<input name="n" value="${s.name}" maxlength="60"></label><button class="btn alt wide" style="margin-top:10px">Saqlash</button></form>
         <button class="btn bad wide" data-act="rm">Sinfdan chiqarish</button>`,
       on: {
+        report: async () => { await api(`t/student/${id}/report`, {}); toast('Ota-onaga yuborildi'); },
         ok: async () => { await act({ action: 'approve' }); await nav.refresh(); },
         review: (e, b) => nav.go('review', { id: b.dataset.id }),
         rename: async (e, f) => { await act({ action: 'rename', name: f.n.value }); toast('Saqlandi'); await nav.refresh(); },
@@ -227,13 +332,11 @@ export const teacherViews = {
         <h2>Sun'iy intellekt (Gemini)</h2><form class="card" data-act="key"><p>${s.ai ? 'Kalit ulangan va ishlayapti.' : 'Kalit ulanmagan. Yozma ishlarni o\'zingiz tekshirasiz.'}</p>
           <p class="soft">Kalitni aistudio.google.com saytida «Get API key» orqali olasiz.</p>
           <label class="f">${s.ai ? 'Yangi kalit' : 'Kalit'}<input name="k" type="password" autocomplete="off" required></label><button class="btn wide" style="margin-top:10px">Tekshirish va ulash</button>
-          ${s.ai && html`<button type="button" class="btn bad wide" style="margin-top:8px" data-act="nokey">Kalitni o'chirish</button>`}</form>
-        <h2>Ustozlar</h2><div class="card"><p class="soft">Havola bir marta ishlaydi. Uni ochgan odam barcha baholarni ko'ra oladi, faqat ishonchli kishiga yuboring.</p><button class="btn alt wide" style="margin-top:10px" data-act="invite">Yana bir ustoz uchun havola</button><p id="inv" class="q" style="user-select:all"></p></div>`,
+          ${s.ai && html`<button type="button" class="btn bad wide" style="margin-top:8px" data-act="nokey">Kalitni o'chirish</button>`}</form>`,
       on: {
         save: async (e, f) => { await api('t/settings', { class_name: f.c.value, publish_time: f.p.value, due_time: f.d.value, subjects: f.s.value.split('\n') }); toast('Saqlandi'); await nav.me(); },
         key: async (e, f) => { await api('t/ai-key', { key: f.k.value }); toast('Kalit ulandi'); await nav.me(); await nav.refresh(); },
         nokey: async () => { if (await ask("Kalit o'chirilsinmi?")) { await api('t/ai-key', { key: '' }); await nav.me(); await nav.refresh(); } },
-        invite: async () => { $('#inv').textContent = (await api('t/invite', {})).link; },
       },
     };
   },

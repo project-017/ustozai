@@ -1,0 +1,43 @@
+@font-face { font-family: Rubik; src: url(/fonts/rubik-latin-wght-normal.woff2) format('woff2'); font-weight: 300 900; font-display: swap; unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212; }
+@font-face { font-family: Rubik; src: url(/fonts/rubik-latin-ext-wght-normal.woff2) format('woff2'); font-weight: 300 900; font-display: swap; unicode-range: U+0100-02BA,U+1E00-1E9F; }
+@font-face { font-family: Rubik; src: url(/fonts/rubik-cyrillic-wght-normal.woff2) format('woff2'); font-weight: 300 900; font-display: swap; unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+/* Bilimdon (ota-ona va bola): qish kechasi, issiq uy. Chiroq sarig'i faqat harakat va yutuq uchun. */
+:root {
+  --font: Rubik, system-ui, sans-serif; --r: 18px; --rb: 14px;
+  --bg: #eaf2fc; --paper: #fff; --ink: #16264f; --soft: #55648c; --line: #d5e1f2; --edge: #b4c4e0; --wash: #e6eefb;
+  --hero: #1b2f66; --hero-ink: #fff; --hero-soft: #c3d0ee;
+  --act: #ffc24b; --act-ink: #16264f; --tick: #2f55b8; --focus: #2f55b8; --track: #dbe5f5; --fill: #2f55b8;
+  --red: #c4372a; --red-wash: #fce9e6; --green: #1b7450; --green-wash: #dff4e9; --amber: #7d5200; --amber-wash: #fff0cd;
+}
+:root[data-theme=dark] {
+  --bg: #0f1a3a; --paper: #18264f; --ink: #eef3ff; --soft: #a9b7da; --line: #263766; --edge: #3d5089; --wash: #22346a;
+  --hero: #1b2f66; --tick: #ffc24b; --focus: #ffc24b; --track: #2a3b6d; --fill: #8fb0ff;
+  --red: #ff9a8c; --red-wash: #472a45; --green: #7fe0b0; --green-wash: #1b4350; --amber: #ffd27a; --amber-wash: #433b4b;
+}
+h1 { font-weight: 700; }
+.btn:not(.alt):not(.bad) { box-shadow: 0 3px 0 #d9992a; }
+.btn:not(.alt):not(.bad):active { transform: translateY(3px); box-shadow: none; }
+
+/* Qishki uy: har bir shug'ullangan kun bitta derazani yoritadi */
+.home { padding-bottom: 0; overflow: hidden; }
+.home .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.stars { flex: none; display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; }
+.stars svg { fill: #ffc24b; }
+.house { display: block; width: calc(100% + 40px); margin: 6px -20px 0; }
+.win { fill: #2b4180; }
+.win.on { fill: #ffc24b; }
+.win.now { stroke: #fff; stroke-width: 2.5; }
+.win.new { animation: lamp .9s .35s both; }
+@keyframes lamp { 0%, 30% { fill: #2b4180; } 40% { fill: #ffc24b; } 55% { fill: #2b4180; } 100% { fill: #ffc24b; } }
+.sill { margin: 0 -16px; padding: 12px 20px 2px; font-size: 14px; color: var(--soft); }
+.home + .sill { margin-top: -18px; }
+.sill + .chips { margin-top: 14px; }
+.task { display: flex; gap: 14px; align-items: center; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.task .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.task b { display: block; font-size: 17px; font-weight: 650; line-height: 1.3; }
+.task .go { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--act); display: grid; place-items: center; color: var(--act-ink); }
+.steps { display: flex; gap: 5px; margin-top: 7px; }
+.steps i { width: 26px; height: 8px; border-radius: 4px; background: var(--track); }
+.steps i.on { background: #ffc24b; box-shadow: inset 0 0 0 1px #d9992a; }
+.welcome { display: flex; align-items: center; gap: 14px; }
+.welcome img { width: 92px; flex: none; }

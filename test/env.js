@@ -12,7 +12,7 @@ const body = async (req) => { const c = []; for await (const x of req) c.push(x)
 const telegram = await listen(async (req, res) => {
   const raw = await body(req);
   let data; try { data = JSON.parse(raw); } catch { data = { raw }; }
-  calls.push({ method: req.url.split('/').pop(), ...data });
+  calls.push({ method: req.url.split('/').pop(), bot: req.url.includes('/bot2:') ? 'teacher' : 'parent', ...data });
   res.end(JSON.stringify({ ok: true, result: { message_id: calls.length } }));
 });
 const q = (i, type = 'choice') => ({ type, text: `${i} + 1 = ?`, options: type === 'choice' ? ['0', String(i + 1), '90', '91'] : [], answer: String(i + 1), explanation: 'Bittaga oshiramiz.', skill: "Qo'shish" });
@@ -26,25 +26,29 @@ const geminiUrl = await listen(async (req, res) => {
 });
 
 const admin = postgres(process.env.TEST_DATABASE_URL, { max: 1, onnotice() {} });
-await admin.unsafe('drop schema public cascade; create schema public;' + fs.readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8'));
+await admin.unsafe('drop schema public cascade; create schema public;' + ['schema', '002_teachers'].map((f) => fs.readFileSync(new URL(`../db/${f}.sql`, import.meta.url), 'utf8')).join('\n'));
 await admin.end();
 
 Object.assign(process.env, {
-  DATABASE_URL: process.env.TEST_DATABASE_URL, BOT_TOKEN: '1:test', BOT_USERNAME: 'testbot', APP_URL: 'https://app.test',
+  DATABASE_URL: process.env.TEST_DATABASE_URL, BOT_TOKEN: '1:test', BOT_USERNAME: 'testbot', TEACHER_BOT_TOKEN: '2:test', APP_URL: 'https://app.test',
   HOOK_SECRET: 'hook', CRON_SECRET: 'cron', TELEGRAM_API: telegram, GEMINI_API: geminiUrl,
 });
 export const { handle } = await import('../api/index.js');
 export const { sql, setSetting } = await import('../lib/db.js');
 export const { cron } = await import('../lib/work.js');
 
-export function initData(id, first_name, when = Date.now()) {
+export function initData(id, first_name, when = Date.now(), token = process.env.BOT_TOKEN) {
   const p = { auth_date: String(Math.floor(when / 1000)), user: JSON.stringify({ id, first_name }) };
   const str = Object.entries(p).map(([k, v]) => `${k}=${v}`).sort().join('\n');
-  const key = crypto.createHmac('sha256', 'WebAppData').update(process.env.BOT_TOKEN).digest();
+  const key = crypto.createHmac('sha256', 'WebAppData').update(token).digest();
   return new URLSearchParams({ ...p, hash: crypto.createHmac('sha256', key).update(str).digest('hex') }).toString();
 }
-export const as = (id, name = `U${id}`) => async (path, data) => {
-  const r = await handle(new Request(`https://app.test/api/${path}`, { method: data ? 'POST' : 'GET', headers: { 'x-init-data': initData(id, name) }, body: data && JSON.stringify(data) }));
+const { hashPass } = await import('../lib/auth.js');
+export const addTeacher = async (login, pass, is_admin, must_change = false) => sql`insert into teachers (login, name, pass, is_admin, must_change) values (${login}, ${login}, ${await hashPass(pass)}, ${is_admin}, ${must_change})`;
+export const as = (id, name = `U${id}`, session) => async (path, data) => {
+  const token = path.startsWith('t/') ? process.env.TEACHER_BOT_TOKEN : process.env.BOT_TOKEN;
+  const r = await handle(new Request(`https://app.test/api/${path}`, { method: data ? 'POST' : 'GET', headers: { 'x-init-data': initData(id, name, Date.now(), token), 'x-session': session?.token || '' }, body: data && JSON.stringify(data) }));
   return { status: r.status, body: (r.headers.get('content-type') || '').includes('json') ? await r.json() : await r.arrayBuffer() };
 };
-export const hook = (u, secret = 'hook') => handle(new Request('https://app.test/api/hook', { method: 'POST', headers: { 'x-telegram-bot-api-secret-token': secret }, body: JSON.stringify(u) }));
+export const hook = (u, secret = 'hook', path = 'hook') => handle(new Request(`https://app.test/api/${path}`, { method: 'POST', headers: { 'x-telegram-bot-api-secret-token': secret }, body: JSON.stringify(u) }));
+export const teacherHook = (u) => hook(u, 'hook', 'hook/ustoz');

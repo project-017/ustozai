@@ -14,20 +14,30 @@ export function toast(m) {
   clearTimeout(timer); timer = setTimeout(() => t.classList.remove('on'), 4000);
 }
 
+export const session = {
+  get: () => { try { return localStorage.getItem('session') || ''; } catch { return ''; } },
+  set: (v) => { try { if (v) localStorage.setItem('session', v); else localStorage.removeItem('session'); } catch { /* xotira yopiq */ } },
+};
+const staff = document.body.dataset.app === 'teacher';
+
 async function call(path, body) {
   let r;
   try {
     r = await fetch(`/api/${path}`, {
       method: body ? 'POST' : 'GET',
-      headers: { 'x-init-data': tgApp?.initData || '', ...(body && { 'content-type': 'application/json' }) },
+      headers: { 'x-init-data': tgApp?.initData || '', ...(staff && { 'x-session': session.get() }), ...(body && { 'content-type': 'application/json' }) },
       body: body && JSON.stringify(body),
     });
   } catch { throw new Error("Internet aloqasi yo'q. Qayta urinib ko'ring."); }
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Xato yuz berdi. Qayta urinib ko'ring.");
+  if (!r.ok) {
+    const e = await r.json().catch(() => ({}));
+    if (e.login) dispatchEvent(new Event('need-login'));
+    throw Object.assign(new Error(e.error || "Xato yuz berdi. Qayta urinib ko'ring."), { login: e.login });
+  }
   return r;
 }
 export const api = async (path, body) => (await call(path, body)).json();
-export const photoUrl = async (id) => URL.createObjectURL(await (await call(`photo/${id}`)).blob());
+export const photoUrl = async (id) => URL.createObjectURL(await (await call(`${staff ? 't/' : ''}photo/${id}`)).blob());
 
 export const ask = (m) => new Promise((ok) => {
   if (tgApp?.initData && tgApp.isVersionAtLeast('6.2')) tgApp.showConfirm(m, ok); else ok(confirm(m));
@@ -62,3 +72,5 @@ export const day = (d) => {
 };
 export const mark = (g, big) => html`<span class="mark ${big && 'big'}" aria-label="Baho ${g}">${g}</span>`;
 export const bar = (p) => html`<div class="bar"><i style="width:${Math.max(0, Math.min(100, p || 0))}%"></i></div>`;
+export const meter = (label, p, sub) => html`<div class="meter"><div><span>${label}${sub && html` <span class="soft">${sub}</span>`}</span><b>${p === null ? '–' : `${p}%`}</b></div>${bar(p)}</div>`;
+export const empty = (text) => html`<div class="card empty"><img src="${document.body.dataset.owl}" alt=""><p>${text}</p></div>`;

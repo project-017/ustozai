@@ -1,0 +1,61 @@
+@font-face { font-family: Onest; src: url(/fonts/onest-latin-wght-normal.woff2) format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212; }
+@font-face { font-family: Onest; src: url(/fonts/onest-latin-ext-wght-normal.woff2) format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0100-02BA,U+1E00-1E9F; }
+@font-face { font-family: Onest; src: url(/fonts/onest-cyrillic-wght-normal.woff2) format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+/* Bilimdon Ustoz: sinf doskasi va jurnal. Qizil faqat baho va ogohlantirish uchun. */
+:root {
+  --font: Onest, system-ui, sans-serif; --r: 10px; --rb: 8px;
+  --bg: #eef3f0; --paper: #fff; --ink: #14241f; --soft: #52665f; --line: #d8e2dd; --edge: #b3c4bc; --wash: #e3eee8;
+  --hero: #17493d; --hero-ink: #f6faf7; --hero-soft: #b9d3c8;
+  --act: #17614f; --act-ink: #fff; --tick: #17614f; --focus: #b87414; --track: #dbe6e0; --fill: #2a7d67;
+  --red: #c0342b; --red-wash: #fbe8e6; --green: #1b6f4a; --green-wash: #dff1e7; --amber: #7d5200; --amber-wash: #fcefd0;
+}
+:root[data-theme=dark] {
+  --bg: #0f1a17; --paper: #182622; --ink: #e9f2ee; --soft: #9db3aa; --line: #263832; --edge: #40574f; --wash: #20342d;
+  --hero: #17493d; --act: #7fd0b5; --act-ink: #0d2620; --tick: #7fd0b5; --focus: #f2c14e; --track: #293d36; --fill: #5fb99c;
+  --red: #ff958c; --red-wash: #42282a; --green: #7bd6a5; --green-wash: #1b3d2e; --amber: #f2c878; --amber-wash: #3b3220;
+}
+/* Doska ostidagi bo'r tokchasi */
+.sheet { border-bottom: 6px solid #c98f4e; }
+main { padding-bottom: 110px; }
+main:has(.login) { padding-bottom: 0; }
+#tabs { position: fixed; inset: auto 0 0; display: flex; justify-content: center; background: var(--paper); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
+#tabs button { flex: 1; max-width: 128px; padding: 9px 0; min-height: 60px; background: none; border: 0; color: var(--soft); font: inherit; font-size: 11.5px; cursor: pointer; }
+#tabs svg { display: block; margin: 0 auto 3px; }
+#tabs [aria-current] { color: var(--act); font-weight: 650; }
+
+.login { min-height: 100vh; margin: 0 -16px; padding: 48px 24px 32px; background: var(--hero); color: var(--hero-ink); display: flex; flex-direction: column; justify-content: center; }
+.login > * { width: 100%; max-width: 380px; margin-left: auto; margin-right: auto; }
+.login img { width: 112px; display: block; margin-bottom: 14px; }
+.login .soft { color: var(--hero-soft); margin-top: 6px; }
+.login form { margin-top: 18px; }
+.login .btn { background: #f2c14e; color: #14241f; margin-top: 20px; }
+.err { min-height: 24px; margin-top: 12px; color: #ffc9bf; font-size: 15px; }
+
+/* Jurnal: o'quvchi ismi qotib turadi, fanlar yonga suriladi */
+.journal { overflow-x: auto; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r); }
+.journal table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.journal th, .journal td { border-top: 1px solid var(--line); border-left: 1px solid var(--line); padding: 5px 6px; text-align: center; height: 46px; min-width: 58px; font-variant-numeric: tabular-nums; }
+.journal thead tr > * { border-top: 0; }
+.journal th:first-child { position: sticky; left: 0; z-index: 1; background: var(--paper); text-align: left; border-left: 0; width: 42%; min-width: 128px; padding-left: 14px; font-weight: 500; }
+.journal thead th { font-weight: 600; font-size: 12.5px; line-height: 1.25; color: var(--soft); vertical-align: bottom; max-width: 110px; }
+.journal button { background: none; border: 0; padding: 0; min-width: 44px; min-height: 40px; font: inherit; color: inherit; cursor: pointer; }
+.journal .mark { width: 32px; height: 32px; font-size: 17px; }
+.journal .wait { color: var(--amber); font-weight: 600; font-size: 13px; }
+.heat td { color: var(--ink); }
+
+.kpis { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: var(--r); background: var(--paper); overflow: hidden; }
+.kpis > div { padding: 14px 16px; border-top: 1px solid var(--line); }
+.kpis > div:nth-child(even) { border-left: 1px solid var(--line); }
+.kpis > div:nth-child(-n+2) { border-top: 0; }
+.kpis b { display: block; font-size: 26px; line-height: 1.15; font-weight: 700; }
+.plot { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 116px; margin-top: 10px; padding-left: 32px; background:
+  linear-gradient(var(--line), var(--line)) 32px 0 / 100% 1px no-repeat, linear-gradient(var(--line), var(--line)) 32px 50% / 100% 1px no-repeat, linear-gradient(var(--edge), var(--edge)) 32px 100% / 100% 1px no-repeat; }
+.plot::before { content: "100%"; position: absolute; left: 0; top: -8px; font-size: 11px; color: var(--soft); }
+.plot::after { content: "50%"; position: absolute; left: 0; top: calc(50% - 8px); font-size: 11px; color: var(--soft); }
+.plot button { flex: 1; height: 100%; min-width: 0; padding: 0; border: 0; background: none; display: flex; align-items: flex-end; justify-content: center; cursor: pointer; }
+.plot i { display: block; width: 100%; max-width: 24px; background: var(--fill); border-radius: 4px 4px 0 0; }
+.plot button:hover i, .plot button.on i { background: var(--ink); }
+.xax { display: flex; justify-content: space-between; padding-left: 32px; font-size: 12px; color: var(--soft); margin-top: 4px; }
+.read { min-height: 22px; font-size: 14px; color: var(--soft); margin-top: 4px; }
+.cred { margin-bottom: 12px; font-size: 17px; line-height: 1.8; user-select: all; overflow-wrap: anywhere; }
+.cred b { font-weight: 650; }

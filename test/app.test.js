@@ -1,10 +1,11 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { as, ai, calls, cron, handle, hook, initData, setSetting, sql } from './env.js';
+import { addTeacher, as, ai, calls, cron, handle, hook, initData, sql, teacherHook } from './env.js';
 import { tkDate, tkTime, addDays } from '../lib/time.js';
 
 after(() => sql.end());
-const T = as(1, 'Ustoz'), P = as(2, 'Ona'), X = as(3, 'Begona');
+const ses = {};
+const T = as(1, 'Ustoz', ses), P = as(2, 'Ona'), X = as(3, 'Begona');
 const jpg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64');
 const C = (a, text = '5 + 5 = ?') => ({ type: 'choice', text, options: ['9', '10', a], answer: '10', skill: "Qo'shish", explanation: 'e' });
 const when = (h = 24) => { const d = new Date(Date.now() + h * 3600e3); return { due_date: tkDate(d), due_time: tkTime(d) }; };
@@ -19,19 +20,60 @@ test('kirish himoyasi', async () => {
   assert.equal((await handle(new Request('https://app.test/api/cron'))).status, 403);
 });
 
-test("ustoz havolasi bir marta ishlaydi", async () => {
-  await setSetting('claim_code', 'abc123');
-  const start = (id, text) => hook({ message: { chat: { id, type: 'private' }, from: { id, first_name: 'N' }, text } });
-  await start(3, '/start ustoz_xato'); assert.equal((await X('me')).body.role, 'guest');
-  await start(1, '/start ustoz_abc123'); assert.equal((await T('me')).body.role, 'teacher');
-  await start(3, '/start ustoz_abc123'); assert.equal((await X('me')).body.role, 'guest');
-  assert.equal((await X('t/home')).status, 403);
+test('ustozlar ilovasi: login, parol, sessiya', async () => {
+  await addTeacher('ona', 'vaqtinchalik1', true, true);
+  assert.equal((await T('t/home')).status, 401);
+  assert.equal((await T('t/login', { login: 'ona', password: 'xato' })).status, 403);
+  const r = await T('t/login', { login: ' ONA ', password: 'vaqtinchalik1' });
+  assert.equal(r.status, 200); ses.token = r.body.token;
+  assert.equal((await T('t/me')).body.must_change, true);
+  assert.equal((await T('t/home')).status, 403, 'parol almashtirilmaguncha yopiq');
+  assert.equal((await T('t/password', { old: 'xato', next: 'yangiparol9' })).status, 403);
+  assert.equal((await T('t/password', { old: 'vaqtinchalik1', next: 'qisqa' })).status, 400);
+  assert.equal((await T('t/password', { old: 'vaqtinchalik1', next: 'yangiparol9' })).status, 200);
+  assert.equal((await T('t/home')).status, 200);
+  assert.equal((await as(3, 'B', ses)('t/home')).status, 401, "sessiya boshqa Telegram akkauntida ishlamaydi");
+  const viaParent = await handle(new Request('https://app.test/api/t/home', { headers: { 'x-init-data': initData(1, 'Ustoz'), 'x-session': ses.token } }));
+  assert.equal(viaParent.status, 401, "ota-ona boti imzosi bilan kirib bo'lmaydi");
+  assert.equal((await T('me')).body.role, 'guest');
+  const [t] = await sql`select pass from teachers`; assert.ok(!t.pass.includes('yangiparol9'));
+});
+
+test('parolni terib topishdan himoya', async () => {
+  const B = as(66);
+  const l = await Promise.all(Array.from({ length: 12 }, () => B('t/login', { login: 'ona', password: 'x' })));
+  assert.ok(l.filter((x) => x.status === 403).length <= 5);
+  assert.equal((await B('t/login', { login: 'ona', password: 'yangiparol9' })).status, 429);
+});
+
+test("qo'shimcha ustoz: ochish, huquq, yopish, o'chirish", async () => {
+  const c = await T('t/teachers', { name: 'Nodira Karimova', login: 'Nodira' });
+  assert.equal(c.body.login, 'nodira'); assert.ok(c.body.password.length >= 10);
+  assert.equal((await T('t/teachers', { name: 'Boshqa Ustoz', login: 'nodira' })).status, 409);
+  assert.equal((await T('t/teachers', { name: 'Boshqa Ustoz', login: 'a b' })).status, 400);
+  const s2 = {}, N = as(7, 'N', s2);
+  s2.token = (await N('t/login', c.body)).body.token;
+  await N('t/password', { old: c.body.password, next: 'nodiraparol' });
+  assert.equal((await N('t/home')).status, 200);
+  for (const [p, b] of [['t/teachers'], ['t/teachers', { name: 'Yana Ustoz', login: 'yana' }], ['t/settings', {}], ['t/ai-key', { key: 'x' }]]) assert.equal((await N(p, b)).status, 403, p);
+  const l = (await T('t/teachers')).body, id = l.find((t) => t.login === 'nodira').id;
+  assert.ok(l.every((t) => !('pass' in t)));
+  assert.equal((await T(`t/teachers/${l.find((t) => t.me).id}`, { action: 'delete' })).status, 400);
+  await T(`t/teachers/${id}`, { action: 'block' });
+  assert.equal((await N('t/home')).status, 401); assert.equal((await N('t/login', { login: 'nodira', password: 'nodiraparol' })).status, 403);
+  await T(`t/teachers/${id}`, { action: 'unblock' });
+  assert.equal((await N('t/login', { login: 'nodira', password: 'nodiraparol' })).status, 200);
+  const r = await T(`t/teachers/${id}`, { action: 'reset' });
+  assert.equal((await N('t/login', { login: 'nodira', password: 'nodiraparol' })).status, 403);
+  assert.equal((await N('t/login', r.body)).status, 200);
+  await T(`t/teachers/${id}`, { action: 'delete' });
+  assert.equal((await N('t/login', r.body)).status, 403);
 });
 
 test('guruhni faqat ustoz ulaydi', async () => {
   const add = (id) => hook({ my_chat_member: { chat: { id: -100, type: 'supergroup', title: '4-A' }, from: { id }, old_chat_member: { status: 'left' }, new_chat_member: { status: 'member' } } });
-  await add(3); assert.equal((await T('me')).body.group, null);
-  await add(1); assert.equal((await T('me')).body.group, '4-A');
+  await add(3); assert.equal((await T('t/me')).body.group, null);
+  await add(1); assert.equal((await T('t/me')).body.group, '4-A');
 });
 
 test("ro'yxatdan o'tish va tasdiqlash", async () => {
@@ -39,9 +81,9 @@ test("ro'yxatdan o'tish va tasdiqlash", async () => {
   assert.equal((await P('register', { name: 'Aliyev Ali', adult: true, consent: true, ai_ok: true })).status, 200);
   kid = (await P('me')).body.children[0].id;
   assert.equal((await P(`child/${kid}`)).status, 403);
-  await hook({ callback_query: { id: 'c', from: { id: 3 }, data: `ok:${kid}` } });
+  await teacherHook({ callback_query: { id: 'c', from: { id: 3 }, data: `ok:${kid}` } });
   assert.equal((await P(`child/${kid}`)).status, 403);
-  await hook({ callback_query: { id: 'c', from: { id: 1 }, data: `ok:${kid}` } });
+  await teacherHook({ callback_query: { id: 'c', from: { id: 1 }, data: `ok:${kid}` } });
   assert.equal((await P(`child/${kid}`)).status, 200);
   assert.equal((await X(`child/${kid}`)).status, 404);
 });
@@ -51,7 +93,7 @@ test("AI'siz: topshiriq, tekshirish, bo'shliq, mashq", async () => {
   calls.length = 0;
   const r = await T('t/a', { mode: 'now', subject: 'Matematika', topic: 'Misollar', questions: [C('11'), C('12', '6 + 4 = ?'), { type: 'short', text: '7 × 8', answer: '56', skill: "Ko'paytirish" }, { type: 'open', text: 'Masalani yeching' }], ...when() });
   assert.equal(r.status, 200); a1 = r.body.id;
-  const g = calls.find((c) => c.chat_id === '-100'); assert.match(g.text, /Misollar/);
+  const g = calls.find((c) => c.chat_id === '-100'); assert.match(g.text, /Misollar/); assert.equal(g.bot, 'parent');
   const open = (await P(`child/${kid}/a/${a1}`)).body;
   assert.ok(open.questions.every((q) => !('answer' in q) && !('explanation' in q)), "javoblar oldindan ko'rinmasin");
   const ids = open.questions.map((q) => q.id);
@@ -62,7 +104,7 @@ test("AI'siz: topshiriq, tekshirish, bo'shliq, mashq", async () => {
   const home = (await T('t/home')).body; assert.equal(home.review.length, 1);
   const s = (await T(`t/s/${home.review[0].id}`)).body;
   const ph = s.answers.find((x) => x.photo);
-  assert.equal((await T(`photo/${ph.id}`)).status, 200); assert.equal((await P(`photo/${ph.id}`)).status, 200); assert.equal((await X(`photo/${ph.id}`)).status, 404);
+  assert.equal((await T(`t/photo/${ph.id}`)).status, 200); assert.equal((await P(`photo/${ph.id}`)).status, 200); assert.equal((await X(`photo/${ph.id}`)).status, 404);
   assert.equal((await T(`t/s/${s.id}`, { answers: [] })).status, 400);
   await T(`t/s/${s.id}`, { answers: s.answers.map((x) => ({ id: x.id, score: x.score ?? 1, comment: '' })), teacher_comment: 'Zo\'r' });
   const h = (await P(`child/${kid}`)).body;
@@ -132,7 +174,31 @@ test('jadval: chiqarish, eslatma, hisobot, takrorlash bir martadan', async () =>
   assert.equal(calls.filter((c) => /topshirmadi/.test(c.text)).length, 1);
   assert.equal(calls.filter((c) => /takrorlash vaqti/.test(c.text)).length, 1);
   calls.length = 0; await cron(at('20:01')); await cron(at('20:06'));
-  const rep = calls.filter((c) => /Kunlik hisobot/.test(c.text)); assert.equal(rep.length, 1); assert.match(rep[0].text, /Aliyev Ali/);
-  calls.length = 0; assert.equal((await T('t/export', {})).status, 200); assert.equal(calls[0].method, 'sendDocument');
+  const rep = calls.filter((c) => /Kunlik hisobot/.test(c.text)); assert.equal(rep.length, 1); assert.equal(rep[0].bot, 'teacher'); assert.equal(rep[0].chat_id, 1); assert.match(rep[0].text, /Aliyev Ali/);
+  calls.length = 0; assert.equal((await T('t/export', {})).status, 200); assert.equal(calls[0].method, 'sendDocument'); assert.equal(calls[0].bot, 'teacher');
   assert.equal((await T(`t/a/${a1}/delete`, {})).status, 200);
+});
+
+test('tahlil va haftalik hisobot', async () => {
+  const mk = (subject, due) => sql`insert into assignments ${sql({ subject, topic: 't', status: 'published', due_at: due })} returning id`.then((r) => r[0].id);
+  await sql`delete from assignments`;
+  await sql`update students set created_at = now() - interval '5 days'`;
+  await sql`insert into students (name, parent_id, status) values ('Zokirov Vali', 2, 'active')`;
+  await sql`update students set created_at = now() - interval '5 days' where name = 'Zokirov Vali'`;
+  const at = (d) => addDays(new Date(), d);
+  const [x, y] = [await mk('Matematika', at(-1)), await mk('Ona tili', at(-2))]; await mk('Matematika', at(-20)); await mk('Matematika', at(2));
+  await sql`insert into submissions ${sql([{ assignment_id: x, student_id: kid, status: 'done', pct: 80, grade: 4, late: true }, { assignment_id: y, student_id: kid, status: 'done', pct: 40, grade: 2, late: false }])}`;
+  const s = (await T('t/stats/7')).body;
+  assert.equal(s.kpi.expected, 4); assert.equal(s.kpi.done, 2); assert.equal(s.kpi.rate, 50); assert.equal(s.kpi.avg, 60); assert.equal(s.kpi.late, 1);
+  assert.equal(s.days.length, 7); assert.equal(s.days.reduce((a, d) => a + d.expected, 0), 4); assert.equal(s.days.at(-1).date, tkDate(new Date()));
+  assert.deepEqual(s.attention.map((v) => [v.name, v.missed]), [['Zokirov Vali', 2]]);
+  assert.equal(s.students.find((v) => v.id === kid).subjects['Ona tili'], 40);
+  assert.equal(s.grades.find((g) => g.grade === 4).n, 1);
+  assert.equal((await T('t/stats/30')).body.kpi.expected, 4, "sinfga qo'shilishdan oldingi topshiriq hisoblanmaydi");
+  calls.length = 0; assert.equal((await T(`t/student/${kid}/report`, {})).status, 200);
+  assert.equal(calls[0].chat_id, 2); assert.equal(calls[0].bot, 'parent'); assert.match(calls[0].text, /60%/);
+  const sun = new Date(`${tkDate(at((7 - new Date(`${tkDate(new Date())}T12:00:00Z`).getUTCDay()) % 7))}T18:10:00+05:00`);
+  calls.length = 0; await cron(sun); await cron(sun);
+  assert.equal(calls.filter((c) => /Haftalik hisobot/.test(c.text)).length, 1);
+  assert.equal((await T('t/logout', {})).status, 200); assert.equal((await T('t/me')).status, 401);
 });

@@ -52,10 +52,13 @@ export const teacherViews = {
   }),
 
   async today(me, _, nav) {
-    const d = await api('t/home');
+    const d = await api('t/home'), pg = d.pending_group;
+    me.group = d.group;
     return {
       body: html`<header class="sheet"><h1>${me.class_name}</h1><p class="soft">${isoDate().split('-').reverse().join('.')}, ${d.students} o'quvchi</p></header>
-        ${!me.group && html`<div class="card"><h3>Sinf guruhini ulang</h3><p class="soft">Ota-onalar boti (@${me.parent_bot}) guruhga qo'shilgach, topshiriqlar guruhga chiqadi va ota-onalar ro'yxatdan o'tadi.</p>
+        ${!me.group && pg && html`<div class="card"><h3>«${pg.title}» guruhi ulanishni so'rayapti</h3><p class="soft">Sizning sinf guruhingiz bo'lsa, ulang. Topshiriqlar shu guruhga chiqadi.</p>
+          <button class="btn wide" style="margin-top:12px" data-act="link">Guruhni ulash</button></div>`}
+        ${!me.group && !pg && html`<div class="card"><h3>Sinf guruhini ulang</h3><p class="soft">Ota-onalar boti (@${me.parent_bot}) guruhga qo'shilgach, topshiriqlar guruhga chiqadi va ota-onalar ro'yxatdan o'tadi.</p>
           <button class="btn wide" style="margin-top:12px" data-act="group">Guruhga qo'shish</button></div>`}
         <button class="btn ${!me.group && 'alt'} wide" data-act="new">Yangi topshiriq</button>
         ${d.pending.length > 0 && html`<h2>Yangi so'rovlar</h2><div class="list">${d.pending.map((p) => html`<div class="row"><span class="grow"><b>${p.name}</b><span class="soft">ota-ona: ${p.parent}</span></span>
@@ -69,6 +72,7 @@ export const teacherViews = {
         <div class="btns"><button class="btn alt" data-act="announce">E'lon yuborish</button><button class="btn alt" data-act="report">Bugungi hisobot</button></div>`,
       on: {
         group: () => tgApp.openTelegramLink(`https://t.me/${me.parent_bot}?startgroup=sinf`),
+        link: async () => { await api('t/group', { id: pg.id }); toast('Guruh ulandi'); await nav.refresh(); },
         new: () => nav.go('edit'),
         open: (e, b) => nav.go('assignment', { id: b.dataset.id }),
         review: (e, b) => nav.go('review', { id: b.dataset.id }),

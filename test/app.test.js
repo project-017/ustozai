@@ -73,6 +73,18 @@ test("qo'shimcha ustoz: ochish, huquq, yopish, o'chirish", async () => {
 test('guruhni faqat ustoz ulaydi', async () => {
   const add = (id) => hook({ my_chat_member: { chat: { id: -100, type: 'supergroup', title: '4-A' }, from: { id }, old_chat_member: { status: 'left' }, new_chat_member: { status: 'member' } } });
   await add(3); assert.equal((await T('t/me')).body.group, null);
+  const ask = calls.filter((c) => c.bot === 'teacher' && c.reply_markup?.inline_keyboard?.[0][0].callback_data === 'grp:-100');
+  assert.equal(ask.length, 1); assert.equal(ask[0].chat_id, 1);
+  assert.equal((await T('t/home')).body.pending_group.title, '4-A');
+  await teacherHook({ callback_query: { id: 'c', from: { id: 3 }, data: 'grp:-100' } }); assert.equal((await T('t/me')).body.group, null);
+  assert.equal((await T('t/group', { id: -999 })).status, 409);
+  await teacherHook({ callback_query: { id: 'c', from: { id: 1 }, data: 'grp:-100' } }); assert.equal((await T('t/me')).body.group, '4-A');
+  await hook({ my_chat_member: { chat: { id: -100, type: 'supergroup', title: '4-A' }, from: { id: 3 }, old_chat_member: { status: 'member' }, new_chat_member: { status: 'left' } } });
+  assert.equal((await T('t/me')).body.group, null);
+  await hook({ message: { chat: { id: -100, type: 'supergroup', title: '4-A' }, from: { id: 1087968824 }, text: '/guruh@testbot' } });
+  assert.equal((await T('t/group', { id: -100 })).status, 200); assert.equal((await T('t/me')).body.group, '4-A');
+  await hook({ message: { chat: { id: -200, type: 'group', title: 'Begona' }, from: { id: 3 }, text: '/guruh' } });
+  assert.equal((await T('t/home')).body.pending_group, null, "ulangandan keyin begona guruh so'rovi bezovta qilmaydi");
   await add(1); assert.equal((await T('t/me')).body.group, '4-A');
 });
 

@@ -9,7 +9,7 @@
 - `db/schema.sql`, `db/access.sql` – Supabase Postgres jadvallari va ilova foydalanuvchisi
 
 ## Muhit o'zgaruvchilari (Vercel)
-`DATABASE_URL`, `BOT_TOKEN`, `BOT_USERNAME`, `APP_URL`, `HOOK_SECRET`, `CRON_SECRET`. Gemini kaliti ilovaning Sozlamalar bo'limidan kiritiladi va bazada saqlanadi.
+`DATABASE_URL`, `BOT_TOKEN`, `BOT_USERNAME`, `HOOK_SECRET`, `CRON_SECRET`. Gemini kaliti ilovaning Sozlamalar bo'limidan kiritiladi va bazada saqlanadi.
 
 **Maxfiy kalitlarni bu repoga yozmang: u ochiq.**
 

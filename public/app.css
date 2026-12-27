@@ -1,0 +1,87 @@
+:root {
+  --bg: #f2f5fa; --paper: #fff; --ink: #18233f; --soft: #5b6785; --line: #d6deec; --grid: #dfe7f4;
+  --pen: #2447b8; --pen-ink: #fff; --pen-wash: #e6ecfb;
+  --red: #c8302f; --red-wash: #fbe9e8; --green: #1d7a4b; --green-wash: #e2f3ea; --amber: #8a5a00; --amber-wash: #fdf0d3;
+}
+:root[data-theme=dark] {
+  --bg: #10151f; --paper: #1a2130; --ink: #e8edf8; --soft: #9aa6c2; --line: #2d374d; --grid: #1f2839;
+  --pen: #8eabff; --pen-ink: #0e1630; --pen-wash: #232f52;
+  --red: #ff8b85; --red-wash: #40242a; --green: #6fd3a0; --green-wash: #1b3a2c; --amber: #f1c566; --amber-wash: #3b3018;
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
+main { max-width: 640px; margin: 0 auto; padding: 16px 16px 110px; }
+h1 { font-size: 24px; line-height: 1.2; letter-spacing: -.01em; }
+h2 { font-size: 17px; margin: 26px 0 10px; }
+h3 { font-size: 16px; line-height: 1.35; }
+p + p { margin-top: 8px; }
+.soft { color: var(--soft); font-size: 14px; }
+.load { color: var(--soft); text-align: center; padding: 40vh 0 0; }
+
+/* Sarlavha: katakli daftar varag'i, chapida qizil hoshiya chizig'i */
+.sheet { margin: -16px -16px 0; padding: 22px 16px 20px 40px; position: relative; background-color: var(--paper);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 20px 20px;
+  border-bottom: 1px solid var(--line); }
+.sheet::before { content: ""; position: absolute; inset: 0 auto 0 26px; width: 1px; background: var(--red); opacity: .55; }
+.sheet .soft { margin-top: 4px; }
+
+.card { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 10px; }
+.list { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; min-height: 56px; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); color: inherit; font: inherit; }
+.row:first-child { border-top: 0; }
+button.row { cursor: pointer; }
+button.row:active { background: var(--pen-wash); }
+.row > .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.row b { font-weight: 600; display: block; line-height: 1.3; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 10px 18px; border-radius: 10px; border: 1px solid transparent; background: var(--pen); color: var(--pen-ink); font: inherit; font-weight: 600; cursor: pointer; }
+.btn.wide { width: 100%; }
+.btn.alt { background: var(--paper); color: var(--pen); border-color: var(--line); }
+.btn.bad { background: var(--paper); color: var(--red); border-color: var(--line); }
+.btn.small { min-height: 40px; padding: 6px 12px; font-size: 14px; }
+.btn:disabled { opacity: .55; cursor: default; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.btns .btn { flex: 1; }
+:focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
+
+label.f { display: block; margin-top: 14px; font-weight: 600; font-size: 14px; }
+input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select { width: 100%; margin-top: 6px; padding: 11px 12px; min-height: 46px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); font: inherit; font-weight: 400; }
+textarea { min-height: 96px; resize: vertical; display: block; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.two > * { min-width: 0; }
+.check { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; font-size: 15px; }
+.check input { width: 22px; height: 22px; flex: none; accent-color: var(--pen); margin-top: 1px; }
+
+.opt { display: flex; gap: 10px; align-items: center; padding: 11px 12px; margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; min-height: 48px; cursor: pointer; overflow-wrap: anywhere; }
+.opt input { width: 20px; height: 20px; accent-color: var(--pen); flex: none; }
+.opt:has(input:checked) { border-color: var(--pen); background: var(--pen-wash); }
+.opt.ok { border-color: var(--green); background: var(--green-wash); }
+.opt.no { border-color: var(--red); background: var(--red-wash); }
+.q { white-space: pre-wrap; overflow-wrap: anywhere; }
+.note { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--pen-wash); font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note.ok { background: var(--green-wash); } .note.no { background: var(--red-wash); } .note.warn { background: var(--amber-wash); }
+.photo { max-width: 100%; border-radius: 10px; margin-top: 10px; display: block; }
+
+.tag { flex: none; font-size: 13px; font-weight: 600; padding: 3px 9px; border-radius: 20px; background: var(--pen-wash); color: var(--pen); }
+.tag.ok { background: var(--green-wash); color: var(--green); } .tag.no { background: var(--red-wash); color: var(--red); } .tag.warn { background: var(--amber-wash); color: var(--amber); }
+/* Ustozning qizil ruchkasi bilan aylana ichiga olingan baho */
+.mark { flex: none; width: 38px; height: 38px; display: grid; place-items: center; color: var(--red); font: 700 21px/1 Georgia, serif; border: 2px solid var(--red); border-radius: 52% 48% 55% 45% / 48% 55% 45% 52%; transform: rotate(-6deg); }
+.mark.big { width: 84px; height: 84px; font-size: 48px; border-width: 3px; }
+.result { display: flex; gap: 18px; align-items: center; }
+.bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin-top: 6px; }
+.bar i { display: block; height: 100%; background: var(--pen); }
+.stats { display: flex; gap: 22px; margin-top: 14px; }
+.stats b { font-size: 22px; line-height: 1.1; display: block; font-variant-numeric: tabular-nums; }
+.chips { display: flex; gap: 8px; overflow-x: auto; margin-top: 12px; }
+.chip { flex: none; border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 20px; padding: 8px 14px; min-height: 40px; font: inherit; font-size: 14px; cursor: pointer; }
+.chip[aria-pressed=true] { background: var(--pen); color: var(--pen-ink); border-color: var(--pen); }
+
+#tabs { position: fixed; inset: auto 0 0; display: flex; background: var(--paper); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
+#tabs button { flex: 1; padding: 9px 2px; min-height: 58px; background: none; border: 0; color: var(--soft); font: inherit; font-size: 12px; cursor: pointer; }
+#tabs svg { display: block; margin: 0 auto 2px; }
+#tabs [aria-current] { color: var(--pen); font-weight: 600; }
+#toast { position: fixed; left: 16px; right: 16px; bottom: 84px; max-width: 480px; margin: auto; padding: 12px 16px; border-radius: 10px; background: var(--ink); color: var(--bg); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 9; }
+#toast.on { opacity: 1; }
+.back { background: none; border: 0; color: var(--pen); font: inherit; padding: 8px 0; min-height: 40px; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

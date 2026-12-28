@@ -8,6 +8,7 @@ const ses = {};
 const T = as(1, 'Ustoz', ses), P = as(2, 'Ona'), X = as(3, 'Begona');
 const jpg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64');
 const C = (a, text = '5 + 5 = ?') => ({ type: 'choice', text, options: ['9', '10', a], answer: '10', skill: "Qo'shish", explanation: 'e' });
+const wait = async (f) => { for (let i = 0; i < 100; i++) { if (await f()) return; await new Promise((r) => { setTimeout(r, 30); }); } assert.fail('kutilgan holat kelmadi'); };
 const when = (h = 24) => { const d = new Date(Date.now() + h * 3600e3); return { due_date: tkDate(d), due_time: tkTime(d) }; };
 let kid, a1;
 
@@ -154,12 +155,15 @@ test('AI rejimi: savol tuzish, baholash, xatoda navbat', async () => {
   const mk = async () => {
     const r = await T('t/a', { mode: 'now', subject: 'Ona tili', topic: 'Insho', questions: [{ type: 'open', text: 'Qish haqida yozing' }], ...when() });
     const q = (await P(`child/${kid}/a/${r.body.id}`)).body.questions[0].id;
-    return P(`child/${kid}/a/${r.body.id}`, { answers: { [q]: { text: 'Qish keldi' } } });
+    const s = await P(`child/${kid}/a/${r.body.id}`, { answers: { [q]: { text: 'Qish keldi' } } });
+    assert.equal(s.body.submission.status, 'ai', 'ota-ona tekshiruvni kutib qolmaydi');
+    await wait(async () => (await sql`select ai_after < now() + interval '2 minutes' or status = 'done' ok from submissions where id = ${s.body.submission.id}`)[0].ok);
+    return P(`child/${kid}/a/${r.body.id}`);
   };
   const ok = (await mk()).body; assert.equal(ok.submission.status, 'done'); assert.equal(ok.submission.grade, 3);
   assert.ok(!ai.prompts.join().includes('Aliyev'), "ism AI'ga ketmasin");
   ai.mode = 429; const w = (await mk()).body; assert.equal(w.submission.status, 'ai');
-  ai.mode = 'ok'; await sql`update submissions set ai_after = now()`; calls.length = 0; await cron();
+  ai.mode = 'ok'; assert.equal((await sql`select ai_tries n from submissions where id = ${w.submission.id}`)[0].n, 0, 'limit urinish hisoblanmaydi'); await sql`update submissions set ai_after = now()`; calls.length = 0; await cron();
   const [s] = await sql`select status from submissions where id = ${w.submission.id}`; assert.equal(s.status, 'done');
   assert.ok(calls.some((c) => c.chat_id === 2 && /tekshirildi/.test(c.text)));
   const gap = (await P(`child/${kid}`)).body.gaps.find((x) => x.topic === 'Insho');
@@ -192,21 +196,22 @@ test('jadval: chiqarish, eslatma, hisobot, takrorlash bir martadan', async () =>
 });
 
 test('tahlil va haftalik hisobot', async () => {
-  const mk = (subject, due) => sql`insert into assignments ${sql({ subject, topic: 't', status: 'published', due_at: due })} returning id`.then((r) => r[0].id);
+  const mk = (subject, due, pub = due) => sql`insert into assignments ${sql({ subject, topic: 't', status: 'published', due_at: due, publish_at: pub })} returning id`.then((r) => r[0].id);
   await sql`delete from assignments`;
   await sql`update students set created_at = now() - interval '5 days'`;
   await sql`insert into students (name, parent_id, status) values ('Zokirov Vali', 2, 'active')`;
   await sql`update students set created_at = now() - interval '5 days' where name = 'Zokirov Vali'`;
   const at = (d) => addDays(new Date(), d);
-  const [x, y] = [await mk('Matematika', at(-1)), await mk('Ona tili', at(-2))]; await mk('Matematika', at(-20)); await mk('Matematika', at(2));
+  const [x, y] = [await mk('Matematika', at(-1)), await mk('Ona tili', at(-2))]; await mk('Matematika', at(-20)); await mk('Rus tili', at(2), at(0));
   await sql`insert into submissions ${sql([{ assignment_id: x, student_id: kid, status: 'done', pct: 80, grade: 4, late: true }, { assignment_id: y, student_id: kid, status: 'done', pct: 40, grade: 2, late: false }])}`;
   const s = (await T('t/stats/7')).body;
-  assert.equal(s.kpi.expected, 4); assert.equal(s.kpi.done, 2); assert.equal(s.kpi.rate, 50); assert.equal(s.kpi.avg, 60); assert.equal(s.kpi.late, 1);
-  assert.equal(s.days.length, 7); assert.equal(s.days.reduce((a, d) => a + d.expected, 0), 4); assert.equal(s.days.at(-1).date, tkDate(new Date()));
+  assert.equal(s.kpi.waiting, 2); assert.equal(s.days.at(-1).expected, 2, 'bugun chiqqan topshiriq darrov ko\'rinadi');
+  assert.equal(s.kpi.expected, 6); assert.equal(s.kpi.done, 2); assert.equal(s.kpi.rate, 33); assert.equal(s.kpi.avg, 60); assert.equal(s.kpi.late, 1);
+  assert.equal(s.days.length, 7); assert.equal(s.days.reduce((a, d) => a + d.expected, 0), 6); assert.equal(s.days.at(-1).date, tkDate(new Date()));
   assert.deepEqual(s.attention.map((v) => [v.name, v.missed]), [['Zokirov Vali', 2]]);
   assert.equal(s.students.find((v) => v.id === kid).subjects['Ona tili'], 40);
   assert.equal(s.grades.find((g) => g.grade === 4).n, 1);
-  assert.equal((await T('t/stats/30')).body.kpi.expected, 4, "sinfga qo'shilishdan oldingi topshiriq hisoblanmaydi");
+  assert.equal((await T('t/stats/30')).body.kpi.expected, 6, "sinfga qo'shilishdan oldingi topshiriq hisoblanmaydi");
   calls.length = 0; assert.equal((await T(`t/student/${kid}/report`, {})).status, 200);
   assert.equal(calls[0].chat_id, 2); assert.equal(calls[0].bot, 'parent'); assert.match(calls[0].text, /60%/);
   const sun = new Date(`${tkDate(at((7 - new Date(`${tkDate(new Date())}T12:00:00Z`).getUTCDay()) % 7))}T18:10:00+05:00`);

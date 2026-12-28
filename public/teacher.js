@@ -91,13 +91,13 @@ export const teacherViews = {
     const plot = (key, title) => html`<div class="card"><h3>${title}</h3><div class="plot">${d.days.map((x, i) => html`<button data-act="pick" data-i="${i}" aria-label="${shortDay(x.date)}: ${x[key] === null ? "ma'lumot yo'q" : `${x[key]}%`}"><i style="height:${x[key] || 0}%"></i></button>`)}</div>
       <div class="xax"><span>${shortDay(d.days[0].date)}</span><span>${shortDay(d.days.at(-1).date)}</span></div><p class="read" data-read="${key}">Kunni tanlang, aniq raqam chiqadi.</p></div>`;
     return {
-      body: html`<header class="sheet"><h1>Tahlil</h1><p class="soft">Muddati kelgan topshiriqlar bo'yicha</p></header>
+      body: html`<header class="sheet"><h1>Tahlil</h1><p class="soft">Shu kunlarda chiqqan topshiriqlar bo'yicha</p></header>
         <div class="chips">${[7, 14, 30].map((n) => html`<button class="chip" data-act="range" data-n="${n}" aria-pressed="${n === Number(days)}">${n} kun</button>`)}</div>
-        ${!k.expected ? empty("Bu davrda topshiriq bo'lmagan. Birinchi topshiriqlar yakunlangach, tahlil shu yerda paydo bo'ladi.") : html`
-        <div class="kpis"><div><b>${k.rate}%</b><span class="soft">topshirildi (${k.done}/${k.expected})</span></div><div><b>${k.avg === null ? '–' : `${k.avg}%`}</b><span class="soft">o'rtacha natija</span></div>
+        ${!k.expected ? empty("Bu davrda topshiriq chiqmagan. Birinchi topshiriq chiqishi bilan tahlil shu yerda paydo bo'ladi.") : html`
+        <div class="kpis"><div><b>${k.rate}%</b><span class="soft">topshirildi (${k.done}/${k.expected})${k.waiting > 0 && html`, ${k.waiting} tasining muddati hali kelmagan`}</span></div><div><b>${k.avg === null ? '–' : `${k.avg}%`}</b><span class="soft">o'rtacha natija</span></div>
           <div><b>${k.late}</b><span class="soft">kechikkan ish</span></div><div><b>${k.practice}</b><span class="soft">takrorlash mashqi, ${k.practice_ok} tasi muvaffaqiyatli</span></div>
           <div><b>${k.gaps_open}</b><span class="soft">ochiq bo'shliq</span></div><div><b>${k.gaps_closed}</b><span class="soft">o'zlashtirilgan mavzu</span></div></div>
-        ${d.attention.length > 0 && html`<h2>E'tibor kerak</h2><div class="list">${d.attention.map((s) => html`<button class="row" data-act="student" data-id="${s.id}"><span class="grow"><b>${s.name}</b><span class="soft">${s.missed ? `${s.missed} ta ish topshirilmagan` : 'hammasini topshirgan'}</span></span>${s.avg !== null && html`<span class="tag ${s.avg < 56 && 'no'}">${s.avg}%</span>`}</button>`)}</div>`}
+        ${d.attention.length > 0 && html`<h2>E'tibor kerak</h2><div class="list">${d.attention.map((s) => html`<button class="row" data-act="student" data-id="${s.id}"><span class="grow"><b>${s.name}</b><span class="soft">${s.missed ? `${s.missed} ta ish topshirilmagan` : "o'rtacha natijasi past"}</span></span>${s.avg !== null && html`<span class="tag ${s.avg < 56 && 'no'}">${s.avg}%</span>`}</button>`)}</div>`}
         <h2>Kunlar bo'yicha</h2>${plot('rate', 'Topshirilgan ishlar ulushi')}${plot('avg', "O'rtacha natija")}
         ${d.hard.length > 0 && html`<h2>Sinf qiynalgan mavzular</h2><div class="card">${d.hard.map((h) => meter(h.skill, h.pct, h.subject))}</div>`}
         <h2>Fanlar bo'yicha o'rtacha natija</h2><div class="card">${d.subjects.map((s) => meter(s.subject, s.avg, `${s.done}/${s.expected} topshirilgan`))}</div>
@@ -111,7 +111,7 @@ export const teacherViews = {
         pick(e, b) {
           const x = d.days[b.dataset.i];
           $$('.plot button').forEach((y) => y.classList.toggle('on', y.dataset.i === b.dataset.i));
-          $('[data-read=rate]').textContent = x.rate === null ? `${shortDay(x.date)}: topshiriq bo'lmagan` : `${shortDay(x.date)}: ${x.rate}% (${x.done}/${x.expected} ish)`;
+          $('[data-read=rate]').textContent = x.rate === null ? `${shortDay(x.date)}: topshiriq chiqmagan` : `${shortDay(x.date)}: ${x.rate}% (${x.done}/${x.expected} ish)`;
           $('[data-read=avg]').textContent = x.avg === null ? `${shortDay(x.date)}: baho yo'q` : `${shortDay(x.date)}: o'rtacha ${x.avg}%`;
         },
       },

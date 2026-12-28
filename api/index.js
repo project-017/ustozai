@@ -33,7 +33,9 @@ export async function handle(req) {
       return out instanceof Response ? out : json(out);
     }
     const name = [who.first_name, who.last_name].filter(Boolean).join(' ').slice(0, 100);
-    const [user] = await sql`insert into users (tg_id, name) values (${who.id}, ${name})
+    // Yozish faqat yangi odam yoki ism o'zgarganda: oddiy so'rov bazani band qilmaydi
+    let [user] = await sql`select * from users where tg_id = ${who.id}`;
+    if (user?.name !== name) [user] = await sql`insert into users (tg_id, name) values (${who.id}, ${name})
       on conflict (tg_id) do update set name = excluded.name returning *`;
     const out = await parentRoute(user, req.method, path, body);
     return out instanceof Response ? out : json(out);

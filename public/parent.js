@@ -86,7 +86,7 @@ export const parentViews = {
 
   async task(me, { c, a }, nav) {
     const d = await api(`child/${c}/a/${a}`);
-    return d.submission ? result(d) : solve(d, c, nav);
+    return d.submission ? result(d, c, nav) : solve(d, c, nav);
   },
 
   async gap(me, { id }, nav) {
@@ -129,10 +129,22 @@ function answered(q, i) {
     ${q.explanation && html`<div class="note">${q.explanation}</div>`}</div>`;
 }
 
-function result({ assignment: a, submission: s, questions }) {
-  return { on: {}, body: html`<header class="sheet"><p class="soft">${a.subject}</p><h1>${a.topic}</h1></header>
+function result({ assignment: a, submission: s, questions }, c, nav) {
+  // Yozma ish orqa fonda tekshiriladi: sahifa ochiq tursa, baho o'zi paydo bo'ladi
+  const ready = s.status === 'ai' && ((root) => {
+    const el = root.firstElementChild;
+    let left = 15;
+    const again = () => setTimeout(async () => {
+      if (!el.isConnected) return;
+      const d = await api(`child/${c}/a/${a.id}`).catch(() => null);
+      if (!el.isConnected) return;
+      if (d && d.submission.status !== 'ai') nav.show(result(d, c, nav)); else if (--left) again();
+    }, 4000);
+    again();
+  });
+  return { on: {}, ready: ready || undefined, body: html`<header class="sheet"><p class="soft">${a.subject}</p><h1>${a.topic}</h1></header>
     <div class="card result">${s.status === 'done' ? html`${mark(s.grade, true)}<div><h3>${s.pct}% to'g'ri</h3><p class="soft">${s.grade >= 4 ? 'Barakalla, shunday davom eting!' : "Xatolarni birga ko'rib chiqing, keyin takrorlash mashqini bajaring."}${s.late ? ' Kechikib topshirilgan.' : ''}</p></div>`
-      : html`<div><h3>Topshirildi</h3><p class="soft">${s.status === 'ai' ? "Yozma javoblar tekshirilmoqda." : "Yozma javoblarni ustoz tekshiradi."} Baho chiqqanda Telegram'da xabar keladi.</p></div>`}</div>
+      : html`<div><h3>Topshirildi</h3><p class="soft">${s.status === 'ai' ? "Yozma javoblar tekshirilmoqda, odatda bir daqiqagacha." : "Yozma javoblarni ustoz tekshiradi."} Baho chiqqanda Telegram'da xabar keladi.</p></div>`}</div>
     ${s.teacher_comment && html`<div class="card"><b>Ustoz izohi</b><p class="q">${s.teacher_comment}</p></div>`}
     ${questions.map(answered)}` };
 }
@@ -167,11 +179,15 @@ function solve({ assignment: a, questions }, c, nav) {
         const v = read(form);
         const empty = questions.filter((q) => !v[q.id].trim() && !photos[q.id]).length;
         if (!(await ask(empty ? `${empty} ta savol javobsiz qoldi. Shunday topshirasizmi?` : 'Ishni topshirasizmi?'))) return;
-        const btn = $('button.btn.wide', form); btn.textContent = 'Tekshirilmoqda…';
+        const btn = $('button.btn.wide', form); btn.textContent = 'Yuborilmoqda…';
         try {
           const r = await api(`child/${c}/a/${a.id}`, { answers: Object.fromEntries(questions.map((q) => [q.id, { text: v[q.id], photo: photos[q.id] }])) });
           localStorage.removeItem(key);
-          nav.show(result(r));
+          nav.show(result(r, c, nav));
+        } catch (x) {
+          // Aloqa uzilib, ish aslida yetib borgan bo'lsa: xato o'rniga natijani ko'rsatamiz
+          if (x.status !== 409) throw x;
+          localStorage.removeItem(key); await nav.refresh();
         } finally { btn.textContent = 'Topshirish'; }
       },
     },

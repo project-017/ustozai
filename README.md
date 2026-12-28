@@ -15,7 +15,7 @@
 
 **Maxfiy kalitlarni bu repoga yozmang: u ochiq.**
 
-`/api/cron` har 5 daqiqada `x-cron-secret` sarlavhasi bilan chaqirilishi kerak (Supabase `pg_cron` + `pg_net`).
+`/api/cron` har 2 daqiqada `x-cron-secret` sarlavhasi bilan chaqirilishi kerak (Supabase `pg_cron` + `pg_net`).
 
 ## Kirish himoyasi
 Ustoz API'si uchun ustozlar botining imzosi va shu Telegram akkauntiga bog'langan sessiya kerak. Parollar scrypt bilan xeshlanadi, urinishlar cheklangan. Sozlamalar, AI kaliti va ustozlar ro'yxati faqat bosh ustozga ochiq.

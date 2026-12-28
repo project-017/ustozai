@@ -20,19 +20,24 @@ export const session = {
 };
 const staff = document.body.dataset.app === 'teacher';
 
-async function call(path, body) {
+async function call(path, body, again = !body) {
   let r;
   try {
     r = await fetch(`/api/${path}`, {
       method: body ? 'POST' : 'GET',
       headers: { 'x-init-data': tgApp?.initData || '', ...(staff && { 'x-session': session.get() }), ...(body && { 'content-type': 'application/json' }) },
       body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout?.(body ? 65_000 : 15_000),
     });
-  } catch { throw new Error("Internet aloqasi yo'q. Qayta urinib ko'ring."); }
+  } catch {
+    if (again) return call(path, body, false);
+    throw new Error("Internet sekin yoki uzilgan. Qayta urinib ko'ring.");
+  }
+  if (r.status >= 500 && again) { await new Promise((ok) => { setTimeout(ok, 800); }); return call(path, body, false); }
   if (!r.ok) {
     const e = await r.json().catch(() => ({}));
     if (e.login) dispatchEvent(new Event('need-login'));
-    throw Object.assign(new Error(e.error || "Xato yuz berdi. Qayta urinib ko'ring."), { login: e.login });
+    throw Object.assign(new Error(e.error || "Xato yuz berdi. Qayta urinib ko'ring."), { login: e.login, status: r.status });
   }
   return r;
 }
@@ -49,14 +54,14 @@ export async function shrink(file) {
   try {
     const img = new Image(); img.src = url;
     await img.decode().catch(() => { throw new Error("Bu rasmni ochib bo'lmadi. Boshqa rasm tanlang."); });
-    for (const [max, q] of [[1400, .7], [1200, .6], [1000, .5], [800, .4]]) {
+    for (const [max, q] of [[1400, .6], [1200, .55], [1050, .5], [900, .4], [750, .35]]) {
       const k = Math.min(1, max / Math.max(img.width, img.height));
       const c = document.createElement('canvas');
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
       const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
       x.drawImage(img, 0, 0, c.width, c.height);
       const d = c.toDataURL('image/jpeg', q);
-      if (d.length < 480_000) return d;
+      if (d.length < 280_000) return d;
     }
     throw new Error('Rasm juda katta');
   } finally { URL.revokeObjectURL(url); }

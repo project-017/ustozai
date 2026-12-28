@@ -212,10 +212,32 @@ test('tahlil va haftalik hisobot', async () => {
   assert.equal(s.students.find((v) => v.id === kid).subjects['Ona tili'], 40);
   assert.equal(s.grades.find((g) => g.grade === 4).n, 1);
   assert.equal((await T('t/stats/30')).body.kpi.expected, 6, "sinfga qo'shilishdan oldingi topshiriq hisoblanmaydi");
+  const cl = (await P(`child/${kid}/class`)).body; assert.equal(cl.mine, 60); assert.equal(cl.class, null, "kam o'quvchida sinf o'rtachasi yashirin");
+  for (let i = 0; i < 5; i++) {
+    const [o] = await sql`insert into students (name, parent_id, status) values (${`B${i}`}, 3, 'active') returning id`;
+    await sql`insert into submissions ${sql({ assignment_id: x, student_id: o.id, status: 'done', pct: 70, grade: 3 })}`;
+  }
+  assert.equal((await P(`child/${kid}/class`)).body.class, 70); await sql`delete from students where name like 'B_'`;
   calls.length = 0; assert.equal((await T(`t/student/${kid}/report`, {})).status, 200);
   assert.equal(calls[0].chat_id, 2); assert.equal(calls[0].bot, 'parent'); assert.match(calls[0].text, /60%/);
   const sun = new Date(`${tkDate(at((7 - new Date(`${tkDate(new Date())}T12:00:00Z`).getUTCDay()) % 7))}T18:10:00+05:00`);
   calls.length = 0; await cron(sun); await cron(sun);
   assert.equal(calls.filter((c) => /Haftalik hisobot/.test(c.text)).length, 1);
   assert.equal((await T('t/logout', {})).status, 200); assert.equal((await T('t/me')).status, 401);
+});
+
+test("o'yin natijalari", async () => {
+  const g = (game, score) => P(`child/${kid}/game`, { game, score });
+  assert.deepEqual((await g('tez', 12)).body, { best: 12, record: true });
+  assert.deepEqual((await g('tez', 7)).body, { best: 12, record: false });
+  for (const [k, v] of [['yoq', 1], ['tez', -1], ['tez', 1e6], ['tez', 'x']]) assert.equal((await g(k, v)).status, 400);
+  assert.equal((await X(`child/${kid}/game`, { game: 'tez', score: 5 })).status, 404);
+  assert.deepEqual((await P(`child/${kid}/games`)).body, [{ game: 'tez', class: 12, best: 12 }]);
+});
+
+test("bot buyruqlari: /ai va /farzand", async () => {
+  const say = (text) => hook({ message: { chat: { id: 2, type: 'private' }, from: { id: 2 }, text } });
+  const before = (await P('me')).body.ai_ok; calls.length = 0;
+  await say('/ai'); assert.equal((await P('me')).body.ai_ok, !before);
+  await say('/farzand'); assert.match(calls.at(-1).reply_markup.inline_keyboard[0][0].web_app.url, /v=yangi/);
 });

@@ -1,4 +1,5 @@
-import { html, api, $, $$, toast, shrink, day, hm, isoDate, mark, meter, empty, ask } from './ui.js';
+import { html, api, $, $$, toast, shrink, day, hm, isoDate, mark, meter, empty, ask, tgApp } from './ui.js';
+import { GAMES, playGame } from './games.js';
 
 const star = html`<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l3.1 6.6 7.1.9-5.2 5 1.3 7.1L12 17.9l-6.3 3.5L7 14.3l-5.2-5 7.1-.9z"/></svg>`;
 const arrow = html`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>`;
@@ -20,6 +21,37 @@ function house(since, days, fresh) {
     <path d="M0 184Q60 170 130 180T260 178T375 182V197H0Z" fill="var(--bg)"/></svg>`;
 }
 const caption = (n) => (n ? `${n} ta deraza yondi. Har bir dars qilingan kun bitta derazani yoritadi.` : 'Birinchi topshiriqni bajaring, uyda birinchi chiroq yonadi.');
+
+// Tanlangan farzand bo'limlar orasida saqlanadi
+let kidId = 0;
+// Bugun necha daqiqa o'ynalgani (faqat shu telefonda)
+const played = () => { try { const [d, m] = localStorage.getItem('played').split('|'); return d === isoDate() ? Number(m) : 0; } catch { return 0; } };
+const addPlayed = (m) => { try { localStorage.setItem('played', `${isoDate()}|${played() + m}`); } catch { /* xotira yopiq */ } };
+const pickKid = (me, c) => { const k = me.children.find((x) => x.id === Number(c || kidId)) || me.children[0]; kidId = k?.id; return k; };
+export const tabsFor = (me, root) => root !== 'register' && pickKid(me)?.status === 'active';
+const chipsOf = (me, kid) => me.children.length > 1 && html`<div class="chips">${me.children.map((k) => html`<button class="chip" data-act="kid" data-id="${k.id}" aria-pressed="${k.id === kid.id}">${k.name}</button>`)}</div>`;
+const mean = (l) => (l.length ? Math.round(l.reduce((a, x) => a + x.pct, 0) / l.length) : null);
+
+// Bugun yoki kechadan orqaga uzluksiz dars qilingan kunlar
+function streak(days) {
+  const set = new Set(days), back = (n) => new Date(+new Date(isoDate()) - n * 864e5).toISOString().slice(0, 10);
+  let i = set.has(back(0)) ? 0 : 1, n = 0;
+  while (set.has(back(i))) { n++; i++; }
+  return n;
+}
+function widgets(d) {
+  const ago = (t) => (Date.now() - new Date(t)) / 864e5;
+  const week = d.assignments.filter((a) => ago(a.published) < 7), done = d.assignments.filter((a) => a.status);
+  const graded = done.filter((a) => a.pct !== null);
+  const avg = mean(graded.filter((a) => ago(a.done_at) < 7)), prev = mean(graded.filter((a) => ago(a.done_at) >= 7 && ago(a.done_at) < 14));
+  const n = week.filter((a) => a.status).length, diff = avg !== null && prev !== null ? avg - prev : null;
+  const late = done.filter((a) => a.late).length, run = streak(d.days);
+  return html`<div class="widgets">
+    <div><b>${n}/${week.length}</b><span>ish topshirildi</span><div class="pips">${week.length <= 14 && week.map((_, i) => html`<i class="${i < n && 'on'}"></i>`)}</div></div>
+    <div><b>${avg === null ? '–' : `${avg}%`}</b><span>o'rtacha natija</span><small>${avg === null ? 'baho chiqqach ko\'rinadi' : diff === null ? 'birinchi hafta' : diff === 0 ? "o'tgan hafta bilan bir xil" : `o'tgan haftadan ${Math.abs(diff)}% ${diff > 0 ? 'yuqori' : 'past'}`}</small></div>
+    <div><b>${run} kun</b><span>uzluksiz dars</span><small>${run ? (d.days.includes(isoDate()) ? 'bugun ham bajarildi' : 'bugun ham davom ettiring') : 'bugun boshlasa bo\'ladi'}</small></div>
+    <div><b>${done.length ? `${Math.round(100 * (done.length - late) / done.length)}%` : '–'}</b><span>o'z vaqtida</span><small>${!done.length ? "hali ish yo'q" : late ? `${late} ta ish kechikkan` : 'kechikish yo\'q'}</small></div></div>`;
+}
 
 export const parentViews = {
   register: (me, _, nav) => ({
@@ -43,16 +75,10 @@ export const parentViews = {
   }),
 
   async home(me, { c }, nav) {
-    const kids = me.children;
-    const kid = kids.find((k) => k.id === Number(c)) || kids[0];
-    const chips = kids.length > 1 && html`<div class="chips">${kids.map((k) => html`<button class="chip" data-act="kid" data-id="${k.id}" aria-pressed="${k.id === kid.id}">${k.name}</button>`)}</div>`;
-    const foot = html`<details class="card" style="margin-top:28px"><summary><b>Sozlamalar</b></summary>
-      ${me.ai && html`<label class="check"><input type="checkbox" data-change="ai" ${me.ai_ok && 'checked'}><span>Yozma ishlarni sun'iy intellekt (Google Gemini) tekshirsin</span></label>`}
-      <button class="btn alt wide" style="margin-top:10px" data-act="add">Yana farzand qo'shish</button></details>`;
+    const kid = pickKid(me, c), chips = chipsOf(me, kid);
     const on = {
       kid: (e, b) => nav.replace('home', { c: b.dataset.id }),
-      add: () => nav.go('register'),
-      ai: async (e, b) => { await api('ai-consent', { ai_ok: b.checked }); me.ai_ok = b.checked; toast('Saqlandi'); },
+      results: () => nav.tab('results'),
       open: (e, b) => nav.go('task', { c: kid.id, a: b.dataset.id }),
       gap: (e, b) => nav.go('gap', { id: b.dataset.id }),
       refresh: () => nav.reload(),
@@ -60,12 +86,12 @@ export const parentViews = {
     if (kid.status !== 'active') {
       return { on, body: html`<header class="sheet welcome"><img src="/owl.svg" alt=""><div><h1>${kid.name}</h1><p class="soft">${me.class_name}</p></div></header>${chips}
         <div class="card"><h3>So'rov ustozga yuborildi</h3><p class="soft">Ustoz tasdiqlagach, Telegram'da xabar keladi va topshiriqlar shu yerda ochiladi.</p>
-        <button class="btn alt wide" style="margin-top:12px" data-act="refresh">Yangilash</button></div>${foot}` };
+        <button class="btn alt wide" style="margin-top:12px" data-act="refresh">Yangilash</button></div>` };
     }
     const d = await api(`child/${kid.id}`);
-    const todo = d.assignments.filter((a) => !a.status).reverse(), done = d.assignments.filter((a) => a.status);
+    const todo = d.assignments.filter((a) => !a.status).reverse();
     const fresh = todo.filter((a) => new Date(a.due_at) > new Date()), late = todo.filter((a) => new Date(a.due_at) <= new Date());
-    const due = d.gaps.filter((g) => !g.closed && g.due), wait = d.gaps.filter((g) => !g.closed && !g.due), closed = d.gaps.filter((g) => g.closed);
+    const due = d.gaps.filter((g) => !g.closed && g.due);
     const task = (a, isLate) => html`<button class="card task" data-act="open" data-id="${a.id}"><span class="grow"><b>${a.subject}</b><span class="q">${a.topic}</span>
       <span class="soft" style="display:block">${isLate ? "Muddati o'tgan, topshirsa bo'ladi" : `${day(a.due_at)} soat ${hm(a.due_at)} gacha`}, ${a.n} ta savol</span></span><span class="go">${arrow}</span></button>`;
     // Bugungi chiroq birinchi marta ko'rsatilganda yonadi
@@ -77,11 +103,66 @@ export const parentViews = {
       ${fresh.length ? fresh.map((a) => task(a)) : empty("Hozircha yangi topshiriq yo'q. Chiqqanda guruhda xabar beraman.")}
       ${due.length > 0 && html`<h2>Qayta shug'ullanamiz</h2>${due.map((g) => html`<button class="card task" data-act="gap" data-id="${g.id}"><span class="grow"><b>${g.topic}</b><span class="soft">${g.subject}</span>${steps(g.level)}</span><span class="go">${arrow}</span></button>`)}`}
       ${late.length > 0 && html`<h2>Topshirilmay qolgan</h2>${late.map((a) => task(a, true))}`}
+      <h2>Shu hafta</h2>${widgets(d)}<button class="btn alt wide" data-act="results">Batafsil natijalar</button>` };
+  },
+
+  async results(me, { c }, nav) {
+    const kid = pickKid(me, c);
+    const [d, cls] = await Promise.all([api(`child/${kid.id}`), api(`child/${kid.id}/class`)]);
+    const done = d.assignments.filter((a) => a.status), wait = d.gaps.filter((g) => !g.closed && !g.due), closed = d.gaps.filter((g) => g.closed);
+    const last = done.filter((a) => a.pct !== null).sort((a, b) => new Date(a.done_at) - new Date(b.done_at)).slice(-12);
+    const by = [...d.bySubject].sort((a, b) => b.pct - a.pct), top = by[0], low = by.at(-1);
+    return {
+      on: {
+        kid: (e, b) => nav.replace('results', { c: b.dataset.id }),
+        open: (e, b) => nav.go('task', { c: kid.id, a: b.dataset.id }),
+        pick(e, b) {
+          const x = last[b.dataset.i];
+          $$('.plot button').forEach((y) => y.classList.toggle('on', y === b));
+          $('.read').textContent = `${x.subject}, ${x.topic}: ${x.pct}%, baho ${x.grade}`;
+        },
+      },
+      body: html`<header class="sheet"><h1>Natijalar</h1><p class="soft">${kid.name}</p></header>${chipsOf(me, kid)}
+        <h2 class="first">Shu hafta</h2>${widgets(d)}
+        ${!last.length ? empty("Birinchi baho chiqqach, natijalar grafigi shu yerda paydo bo'ladi.") : html`
+        <h2>Oxirgi ishlar</h2><div class="card"><div class="plot">${last.map((x, i) => html`<button data-act="pick" data-i="${i}" aria-label="${x.subject}: ${x.pct}%"><i style="height:${Math.max(2, x.pct)}%"></i></button>`)}</div>
+          <p class="read" style="margin-top:8px">Ustunni bosing, qaysi ish ekani chiqadi.</p></div>
+        <h2>Sinf bilan taqqoslash</h2><div class="card">${cls.class === null ? html`<p>Kamida 5 ta sinfdoshi ham shu ishlarni topshirgach, sinf o'rtachasi ko'rinadi.</p>` : html`${meter(kid.name, cls.mine)}${meter("Sinf o'rtachasi", cls.class)}<p class="soft" style="margin-top:12px">Faqat farzandingiz ham topshirgan ishlar hisoblangan.</p>`}</div>
+        <h2>Fanlar bo'yicha</h2><div class="card">${top !== low && top.pct > low.pct && html`<p style="margin-bottom:14px">Eng kuchli fani: <b>${top.subject}</b>. Ko'proq mashq kerak: <b>${low.subject}</b>.</p>`}${d.bySubject.map((x) => meter(x.subject, x.pct, `${x.n} ta ish`))}</div>`}
       ${wait.length > 0 && html`<h2>Keyingi takrorlash</h2><div class="list">${wait.map((g) => html`<div class="row"><span class="grow"><b>${g.topic}</b><span class="soft">${g.subject}</span>${steps(g.level)}</span><span class="tag">${day(g.next_at)}</span></div>`)}</div>`}
-      ${d.bySubject.length > 0 && html`<h2>Fanlar bo'yicha natija</h2><div class="card">${d.bySubject.map((s) => meter(s.subject, s.pct))}</div>`}
       ${closed.length > 0 && html`<h2>O'zlashtirilgan mavzular</h2><div class="list">${closed.map((g) => html`<div class="row"><span class="grow"><b>${g.topic}</b><span class="soft">${g.subject}</span></span><span class="tag ok">o'zlashtirildi</span></div>`)}</div>`}
       ${done.length > 0 && html`<h2>Topshirilgan ishlar</h2><div class="list">${done.map((a) => html`<button class="row" data-act="open" data-id="${a.id}"><span class="grow"><b>${a.subject}</b><span class="soft">${a.topic}</span></span>
-        ${a.status === 'done' ? mark(a.grade) : html`<span class="tag warn">tekshirilmoqda</span>`}</button>`)}</div>`}${foot}` };
+        ${a.status === 'done' ? mark(a.grade) : html`<span class="tag warn">tekshirilmoqda</span>`}</button>`)}</div>`}`,
+    };
+  },
+
+  async games(me, { c }, nav) {
+    const kid = pickKid(me, c), best = Object.fromEntries((await api(`child/${kid.id}/games`)).map((g) => [g.game, g]));
+    return {
+      on: { kid: (e, b) => nav.replace('games', { c: b.dataset.id }), play: (e, b) => nav.go('play', { g: b.dataset.g }) },
+      body: html`<header class="sheet welcome"><img src="/owl.svg" alt=""><div><h1>Aqlni charxlaymiz</h1><p class="soft">${played() >= 20 ? "Bugun ancha o'ynadingiz. Ko'zlaringiz dam olsin, ertaga davom etamiz." : "Darsdan keyin 10 daqiqa o'yin miyaga foydali."}</p></div></header>${chipsOf(me, kid)}
+        <div class="games">${Object.entries(GAMES).map(([k, g]) => html`<button data-act="play" data-g="${k}"><span class="pic pic-${k}" aria-hidden="true">${g.pic}</span><b>${g.name}</b><span class="soft">${g.about}</span>
+          <span class="rec">${best[k]?.best ? `Rekord: ${best[k].best}` : 'Hali o\'ynalmagan'}${best[k]?.class > (best[k]?.best || 0) && html`<br>Sinf rekordi: ${best[k].class}`}</span></button>`)}</div>`,
+    };
+  },
+
+  play(me, { g }, nav) {
+    const kid = pickKid(me), game = GAMES[g], began = Date.now();
+    return {
+      body: html`<header class="sheet game-top"><h1>${game.name}</h1><p id="hud" role="status"></p></header><p class="soft">${game.how}</p><div id="game"></div>`,
+      ready: (root) => playGame(g, root, async (score) => {
+        addPlayed((Date.now() - began) / 6e4);
+        tgApp?.HapticFeedback?.notificationOccurred?.('success');
+        const r = await api(`child/${kid.id}/game`, { game: g, score }).catch(() => null);
+        if (!$('#game')) return;
+        nav.show({
+          body: html`<header class="sheet welcome"><img src="/owl.svg" alt=""><div><h1>${r?.record ? 'Yangi rekord!' : score ? 'Yaxshi mashq bo\'ldi!' : 'Yana bir urinib ko\'ring'}</h1><p class="soft">${game.name}</p></div></header>
+            <div class="card final"><b>${score}</b><span>${game.unit}</span></div><p class="soft" style="text-align:center">${r ? `Eng yaxshi natija: ${r.best}` : "Internet uzilgani uchun natija saqlanmadi."}</p>
+            <button class="btn wide" style="margin-top:16px" data-act="again">Yana o'ynash</button><button class="btn alt wide" style="margin-top:10px" data-act="all">Boshqa o'yinlar</button>`,
+          on: { again: () => nav.render(), all: () => nav.tab('games') },
+        });
+      }),
+    };
   },
 
   async task(me, { c, a }, nav) {

@@ -71,6 +71,21 @@ label.opt { cursor: pointer; }
 .empty { display: flex; align-items: center; gap: 14px; }
 .empty img { width: 56px; flex: none; }
 
+main { padding-bottom: 110px; }
+#tabs { position: fixed; inset: auto 0 0; display: flex; justify-content: center; background: var(--paper); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
+#tabs button { flex: 1; max-width: 128px; padding: 9px 0; min-height: 60px; background: none; border: 0; color: var(--soft); font: inherit; font-size: 11.5px; cursor: pointer; }
+#tabs svg { display: block; margin: 0 auto 3px; }
+#tabs [aria-current] { color: var(--tick); font-weight: 650; }
+.plot { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 116px; margin-top: 10px; padding-left: 32px; background:
+  linear-gradient(var(--line), var(--line)) 32px 0 / 100% 1px no-repeat, linear-gradient(var(--line), var(--line)) 32px 50% / 100% 1px no-repeat, linear-gradient(var(--edge), var(--edge)) 32px 100% / 100% 1px no-repeat; }
+.plot::before { content: "100%"; position: absolute; left: 0; top: -8px; font-size: 11px; color: var(--soft); }
+.plot::after { content: "50%"; position: absolute; left: 0; top: calc(50% - 8px); font-size: 11px; color: var(--soft); }
+.plot button { flex: 1; height: 100%; min-width: 0; padding: 0; border: 0; background: none; display: flex; align-items: flex-end; justify-content: center; cursor: pointer; }
+.plot i { display: block; width: 100%; max-width: 24px; background: var(--fill); border-radius: 4px 4px 0 0; }
+.plot button:hover i, .plot button.on i { background: var(--ink); }
+.xax { display: flex; justify-content: space-between; padding-left: 32px; font-size: 12px; color: var(--soft); margin-top: 4px; }
+.read { min-height: 22px; font-size: 14px; color: var(--soft); margin-top: 4px; }
+
 #toast { position: fixed; left: 16px; right: 16px; bottom: 88px; max-width: 480px; margin: auto; padding: 13px 16px; border-radius: var(--rb); background: var(--ink); color: var(--bg); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 9; }
 #toast.on { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

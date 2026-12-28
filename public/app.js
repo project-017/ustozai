@@ -1,10 +1,15 @@
 import { tgApp, $, $$, html, api, toast, session } from './ui.js';
 
 const { app, owl } = document.body.dataset, staff = app === 'teacher';
-const views = staff ? (await import('./teacher.js')).teacherViews : (await import('./parent.js')).parentViews;
+const mod = await import(staff ? './teacher.js' : './parent.js');
+const views = mod.teacherViews || mod.parentViews, tabsFor = mod.tabsFor;
 
 const icon = (d) => html`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-const TABS = [
+const TABS = !staff ? [
+  ['home', 'Darslar', 'M12 6.5C10 5 7 4.5 4 4.5v14c3 0 6 .5 8 2 2-1.5 5-2 8-2v-14c-3 0-6 .5-8 2zM12 6.5v14'],
+  ['results', 'Natijalar', 'M4 19l5-6 4 3 7-9M15 7h5v5'],
+  ['games', "O'yinlar", 'M9 4h6v3.5a1.8 1.8 0 1 0 0 3.6V15H5V4h4zM15 11h4v9H9v-5'],
+] : [
   ['today', 'Bugun', 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'],
   ['assignments', 'Topshiriqlar', 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h3'],
   ['stats', 'Tahlil', 'M5 20V11M12 20V4M19 20v-6'],
@@ -26,7 +31,7 @@ const nav = {
     const [name, args] = stack.at(-1), my = ++turn;
     tgApp?.BackButton?.[stack.length > 1 ? 'show' : 'hide']?.();
     const bar = $('#tabs');
-    bar.hidden = !staff || !me || me.must_change;
+    bar.hidden = !me || me.must_change || (!staff && !tabsFor(me, stack[0][0]));
     if (!bar.hidden) bar.innerHTML = html`${TABS.map(([k, l, d]) => html`<button data-tab="${k}" ${stack[0][0] === k && 'aria-current=page'}>${icon(d)}${l}</button>`)}`;
     root.innerHTML = `<p class="load"><img src="${owl}" alt="">${name === 'gap' ? 'Mashq tayyorlanmoqda…' : 'Yuklanmoqda…'}</p>`;
     try {
@@ -80,6 +85,7 @@ try {
   const q = new URLSearchParams(location.search);
   if (staff) { if (!me.must_change && q.get('v') === 'stats') stack = [['stats', {}]]; if (!me.must_change && q.get('s')) stack.push(['review', { id: q.get('s') }]); } else if (me.children.length) {
     if (q.get('c')) stack = [['home', { c: q.get('c') }]];
+    if (q.get('v') === 'yangi') stack.push(['register', {}]);
     if (q.get('a') && q.get('c')) stack.push(['task', { c: q.get('c'), a: q.get('a') }]);
   }
   await nav.render();

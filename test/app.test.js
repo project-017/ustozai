@@ -275,7 +275,7 @@ test("ustoz vositalari: eslatma, qayd, xabar, ketma-ket tekshirish", async () =>
 test('sertifikat: yuborish, tarix, ota-onaga faqat yuborilgani', async () => {
   const c = { student: kid, template: 'qish', doc: 'Diplom', award: 'Matematika <1>', text: 'A\'lo bilimi uchun taqdirlanadi.', cls: '4-A', signer: 'Ona', date: '2026-12-28', place: 1, image: jpg };
   for (const x of [{ to: [] }, { to: ['parent'], image: '' }, { to: ['parent'], template: 'x' }, { to: ['parent'], place: 4 }, { to: ['parent'], text: ' ' }, { to: ['parent'], date: 'x' }]) assert.equal((await T('t/certs', { ...c, ...x })).status, 400, JSON.stringify(x));
-  await sql`insert into settings values ('group_id', '-100') on conflict (key) do update set value = '-100'`;
+  await sql`insert into settings values ('group_id', '-100') on conflict (bot_id, key) do update set value = '-100'`;
   calls.length = 0;
   const r = await T('t/certs', { ...c, to: ['group', 'parent', 'me'] }); assert.deepEqual(r.body.sent, { group: true, parent: true, me: true });
   const by = (m, bot) => calls.filter((x) => x.method === m && x.bot === bot).map((x) => x.raw);

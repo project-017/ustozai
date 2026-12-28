@@ -14,9 +14,13 @@ export function toast(m) {
   clearTimeout(timer); timer = setTimeout(() => t.classList.remove('on'), 4000);
 }
 
+// Bitta manzilda ko'p bot ishlaydi: qaysi biri ekanini b bildiradi. Saqlanadigan narsalar ham bot bo'yicha alohida.
+export const BOT = new URLSearchParams(globalThis.location?.search).get('b') || '1';
+export const own = (key) => (BOT === '1' ? key : `${key}:${BOT}`);
+
 export const session = {
-  get: () => { try { return localStorage.getItem('session') || ''; } catch { return ''; } },
-  set: (v) => { try { if (v) localStorage.setItem('session', v); else localStorage.removeItem('session'); } catch { /* xotira yopiq */ } },
+  get: () => { try { return localStorage.getItem(own('session')) || ''; } catch { return ''; } },
+  set: (v) => { try { if (v) localStorage.setItem(own('session'), v); else localStorage.removeItem(own('session')); } catch { /* xotira yopiq */ } },
 };
 const staff = document.body.dataset.app === 'teacher';
 
@@ -25,7 +29,7 @@ async function call(path, body, again = !body) {
   try {
     r = await fetch(`/api/${path}`, {
       method: body ? 'POST' : 'GET',
-      headers: { 'x-init-data': tgApp?.initData || '', ...(staff && { 'x-session': session.get() }), ...(body && { 'content-type': 'application/json' }) },
+      headers: { 'x-init-data': tgApp?.initData || '', 'x-bot': BOT, ...(staff && { 'x-session': session.get() }), ...(body && { 'content-type': 'application/json' }) },
       body: body && JSON.stringify(body),
       signal: AbortSignal.timeout?.(body ? 65_000 : 15_000),
     });
@@ -42,7 +46,8 @@ async function call(path, body, again = !body) {
   return r;
 }
 export const api = async (path, body) => (await call(path, body)).json();
-export const photoUrl = async (id) => URL.createObjectURL(await (await call(`${staff ? 't/' : ''}photo/${id}`)).blob());
+export const blobUrl = async (path) => URL.createObjectURL(await (await call(path)).blob());
+export const photoUrl = (id) => blobUrl(`${staff ? 't/' : ''}photo/${id}`);
 
 export const ask = (m) => new Promise((ok) => {
   if (tgApp?.initData && tgApp.isVersionAtLeast('6.2')) tgApp.showConfirm(m, ok); else ok(confirm(m));

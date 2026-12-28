@@ -1,11 +1,17 @@
 import { tgApp, $, $$, html, api, toast, session } from './ui.js';
 
 const { app, owl } = document.body.dataset, staff = app === 'teacher';
-const mod = await import(staff ? './teacher.js' : './parent.js');
-const views = mod.teacherViews || mod.parentViews, tabsFor = mod.tabsFor;
+const mod = await import({ teacher: './teacher.js', admin: './admin.js' }[app] || './parent.js');
+const views = mod.teacherViews || mod.adminViews || mod.parentViews, tabsFor = mod.tabsFor;
 
 const icon = (d) => html`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-const TABS = !staff ? [
+const TABS = app === 'admin' ? [
+  ['home', 'Dashboard', 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z'],
+  ['bots', 'Botlar', 'M5 9h14v10H5zM12 9V5M9 14v.5M15 14v.5M2.5 13v3M21.5 13v3'],
+  ['stats', 'Statistika', 'M5 20V11M12 20V4M19 20v-6'],
+  ['pay', "To'lovlar", 'M3 6h18v13H3zM3 10h18M7 15h4'],
+  ['settings', 'Sozlamalar', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4'],
+] : !staff ? [
   ['home', 'Darslar', 'M12 6.5C10 5 7 4.5 4 4.5v14c3 0 6 .5 8 2 2-1.5 5-2 8-2v-14c-3 0-6 .5-8 2zM12 6.5v14'],
   ['results', 'Natijalar', 'M4 19l5-6 4 3 7-9M15 7h5v5'],
   ['games', "O'yinlar", 'M9 4h6v3.5a1.8 1.8 0 1 0 0 3.6V15H5V4h4zM15 11h4v9H9v-5'],
@@ -31,7 +37,7 @@ const nav = {
     const [name, args] = stack.at(-1), my = ++turn;
     tgApp?.BackButton?.[stack.length > 1 ? 'show' : 'hide']?.();
     const bar = $('#tabs');
-    bar.hidden = !me || me.must_change || (!staff && !tabsFor(me, stack[0][0]));
+    bar.hidden = !me || me.must_change || me.lock || (tabsFor && !tabsFor(me, stack[0][0]));
     if (!bar.hidden) bar.innerHTML = html`${TABS.map(([k, l, d]) => html`<button data-tab="${k}" ${stack[0][0] === k && 'aria-current=page'}>${icon(d)}${l}</button>`)}`;
     root.innerHTML = `<p class="load"><img src="${owl}" alt="">${name === 'gap' ? 'Mashq tayyorlanmoqda…' : 'Yuklanmoqda…'}</p>`;
     try {
@@ -48,13 +54,13 @@ const nav = {
   home() { stack.length = 1; return nav.render(); },
   tab(name) { stack = [[name, {}]]; return nav.render(); },
   refresh: () => nav.render(),
-  async me() { me = await api(staff ? 't/me' : 'me'); },
+  async me() { me = app === 'admin' ? {} : await api(staff ? 't/me' : 'me'); },
   login() { me = null; stack = [['login', {}]]; return nav.render(); },
   async reload() { await nav.me(); start(); await nav.render(); },
 };
 
 function start() {
-  stack = staff ? [[me.must_change ? 'password' : 'today', {}]] : [[me.children.length ? 'home' : 'register', {}]];
+  stack = app === 'admin' ? [['home', {}]] : staff ? [[me.must_change ? 'password' : me.lock ? 'sub' : 'today', {}]] : [[me.children.length ? 'home' : 'register', {}]];
 }
 
 let busy = false;
@@ -83,7 +89,7 @@ tgApp?.BackButton?.onClick?.(() => { if (!busy) nav.back(); });
 try {
   await nav.me(); start();
   const q = new URLSearchParams(location.search);
-  if (staff) { if (!me.must_change && q.get('v') === 'stats') stack = [['stats', {}]]; if (!me.must_change && q.get('s')) stack.push(['review', { id: q.get('s') }]); } else if (me.children.length) {
+  if (app === 'admin') { if (q.get('v') === 'pay') stack = [['pay', {}]]; } else if (staff) { const ok = !me.must_change && !me.lock; if (ok && q.get('v') === 'stats') stack = [['stats', {}]]; if (ok && me.sub && q.get('v') === 'sub') stack.push(['sub', {}]); if (ok && q.get('s')) stack.push(['review', { id: q.get('s') }]); } else if (me.children.length) {
     if (q.get('c')) stack = [['home', { c: q.get('c') }]];
     if (q.get('v') === 'results') stack = [['results', { c: q.get('c') }]];
     if (q.get('v') === 'yangi') stack.push(['register', {}]);
@@ -91,5 +97,5 @@ try {
   }
   await nav.render();
 } catch (e) {
-  if (!e.login) root.innerHTML = html`<div class="card" style="margin-top:20px"><h3>Ilova ochilmadi</h3><p>${e.message}</p><p class="soft">Telegram'da botni ochib, «Ilovani ochish» tugmasini bosing.</p></div>`;
+  if (!e.login) root.innerHTML = html`<div class="card" style="margin-top:20px"><h3>Ilova ochilmadi</h3><p>${e.message}</p>${e.status === 401 && html`<p class="soft">Telegram'da botni ochib, «Ilovani ochish» tugmasini bosing.</p>`}</div>`;
 }

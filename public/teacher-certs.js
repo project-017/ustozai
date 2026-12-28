@@ -1,7 +1,7 @@
-import { html, api, $, $$, toast, day, isoDate, empty, ask, tgApp } from './ui.js';
+import { html, api, $, $$, toast, day, isoDate, empty, ask, tgApp, own } from './ui.js';
 import { TEMPLATES, DOCS, AWARDS, drawCert, certJpg } from './cert.js';
 
-const saved = { get: () => { try { return JSON.parse(localStorage.getItem('cert')) || {}; } catch { return {}; } }, set: (v) => { try { localStorage.setItem('cert', JSON.stringify(v)); } catch { /* xotira yopiq */ } } };
+const saved = { get: () => { try { return JSON.parse(localStorage.getItem(own('cert'))) || {}; } catch { return {}; } }, set: (v) => { try { localStorage.setItem(own('cert'), JSON.stringify(v)); } catch { /* xotira yopiq */ } } };
 export const certData = (r) => ({ template: r.template, doc: r.doc, award: r.award, text: r.body, name: r.name, cls: r.class_name, school: r.school, signer: r.signer, date: r.day, place: r.place });
 const placeText = (p) => (p ? `${p}-o'rin` : '');
 const WHERE = [['group', 'Sinf guruhiga', 'hamma ko\'radi'], ['parent', 'Ota-onaning shaxsiy chatiga', 'faqat o\'sha oila oladi'], ['me', "O'zimga, chop etish uchun", 'asl sifatdagi JPG fayl']];
@@ -33,7 +33,7 @@ export const certViews = {
 
   async cert(me, { template = '', student }, nav) {
     const all = (await api('t/students')).filter((s) => s.status === 'active'), old = saved.get();
-    const d = { template: template || old.template || 'klassik', doc: 'Sertifikat', award: AWARDS[0][0], text: AWARDS[0][1][0], cls: me.class_name, school: old.school || '', signer: old.signer || me.name, date: isoDate() };
+    const d = { template: template || old.template || 'klassik', doc: 'Sertifikat', award: AWARDS[0][0], text: AWARDS[0][1][0], cls: me.class_name, school: old.school || me.school || '', signer: old.signer || me.name, date: isoDate() };
     if (!TEMPLATES[d.template]) d.template = 'klassik';
     const win = new Map(); let at = 0, busy = 0, cat = 0;
     if (student && all.some((s) => s.id === Number(student))) win.set(Number(student), null);

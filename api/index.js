@@ -1,8 +1,10 @@
-import { sql, withDb } from '../lib/db.js';
+import { sql, withDb, asBot, asPlatform } from '../lib/db.js';
 import { botToken, verifyInitData, safeEqual } from '../lib/telegram.js';
 import { bySession } from '../lib/auth.js';
 import { onUpdate, onTeacherUpdate } from '../lib/hook.js';
-import { cron } from '../lib/work.js';
+import { cronAll } from '../lib/billing.js';
+import { loadBot, hookSecret, isOwner } from '../lib/bots.js';
+import { adminRoute, onAdminUpdate } from '../lib/admin.js';
 import { parentRoute, teacherRoute, doLogin, HttpError } from '../lib/routes.js';
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
@@ -19,40 +21,61 @@ export const handle = (req) => (req.method === 'GET' ? withDb(async () => {
 async function respond(req) {
   const path = new URL(req.url).pathname.replace(/^\/api\/?/, '').replace(/\/$/, '');
   try {
-    if (path === 'hook' || path === 'hook/ustoz') {
-      if (!safeEqual(req.headers.get('x-telegram-bot-api-secret-token'), process.env.HOOK_SECRET)) return json({ error: 'forbidden' }, 403);
+    // /hook va /hook/ustoz: 1-botning dastlabki manzillari
+    const h = /^hook(?:\/(admin|ustoz)|\/(\d+)\/(parent|ustoz))?$/.exec(path);
+    if (h) {
+      const id = Number(h[2] || 1), staffBot = h[1] === 'ustoz' || h[3] === 'ustoz', own = h[1] === 'admin';
+      const secret = own ? hookSecret('admin') : h[2] ? hookSecret(`${id}:${staffBot ? 'teacher' : 'parent'}`) : process.env.HOOK_SECRET;
+      if (!safeEqual(req.headers.get('x-telegram-bot-api-secret-token'), secret)) return json({ error: 'forbidden' }, 403);
+      const u = await req.json(), b = !own && await loadBot(id);
       // Xatoda ham 200: aks holda Telegram bir xil xabarni qayta-qayta yuboradi
-      await (path === 'hook' ? onUpdate : onTeacherUpdate)(await req.json()).catch((e) => console.error('hook', e));
+      await (own ? asPlatform(() => onAdminUpdate(u)) : b ? asBot(b, () => (staffBot ? onTeacherUpdate : onUpdate)(u)) : Promise.resolve()).catch((e) => console.error('hook', e));
       return json({ ok: true });
     }
     if (path === 'cron') {
       if (!safeEqual(req.headers.get('x-cron-secret'), process.env.CRON_SECRET)) return json({ error: 'forbidden' }, 403);
-      await cron();
+      await cronAll();
       return json({ ok: true });
     }
-    const staff = path.startsWith('t/');
-    const who = verifyInitData(req.headers.get('x-init-data'), await botToken(staff ? 'teacher' : 'parent'));
-    if (!who?.id) return json({ error: "Ilovani Telegram ichidan oching. Ochiq bo'lsa, yopib qayta kiring." }, 401);
-    const body = req.method === 'POST' ? (await req.json().catch(() => null)) || {} : {};
-    if (staff) {
-      if (path === 't/login' && req.method === 'POST') return json(await doLogin(who.id, body));
-      const teacher = await bySession(req.headers.get('x-session'), who.id);
-      if (!teacher) return json({ error: 'Login va parol bilan kiring', login: true }, 401);
-      const out = await teacherRoute(teacher, req.method, path, body);
+    const post = async () => (req.method === 'POST' ? (await req.json().catch(() => null)) || {} : {});
+    if (path.startsWith('a/')) {
+      const who = await signed(req, 'admin');
+      if (!(await isOwner(who.id))) return json({ error: 'Bu ilova faqat bot egasi uchun.' }, 403);
+      const body = await post(), out = await asPlatform(() => adminRoute(req.method, path, body));
       return out instanceof Response ? out : json(out);
     }
-    const name = [who.first_name, who.last_name].filter(Boolean).join(' ').slice(0, 100);
-    // Yozish faqat yangi odam yoki ism o'zgarganda: oddiy so'rov bazani band qilmaydi
-    let [user] = await sql`select * from users where tg_id = ${who.id}`;
-    if (user?.name !== name) [user] = await sql`insert into users (tg_id, name) values (${who.id}, ${name})
-      on conflict (tg_id) do update set name = excluded.name returning *`;
-    const out = await parentRoute(user, req.method, path, body);
-    return out instanceof Response ? out : json(out);
+    const b = await loadBot(Number(req.headers.get('x-bot')) || 1);
+    if (!b) return json({ error: "Bu bot o'chirilgan." }, 404);
+    return await asBot(b, async () => inBot(req, path, await post()));
   } catch (e) {
     if (e instanceof HttpError) return json({ error: e.message }, e.status);
     console.error(path, e);
     return json({ error: "Kutilmagan xato. Qayta urinib ko'ring." }, 500);
   }
+}
+
+async function signed(req, kind) {
+  const who = verifyInitData(req.headers.get('x-init-data'), await botToken(kind));
+  if (!who?.id) throw new HttpError(401, "Ilovani Telegram ichidan oching. Ochiq bo'lsa, yopib qayta kiring.");
+  return who;
+}
+
+async function inBot(req, path, body) {
+  const staff = path.startsWith('t/'), who = await signed(req, staff ? 'teacher' : 'parent');
+  if (staff) {
+    if (path === 't/login' && req.method === 'POST') return json(await doLogin(who.id, body));
+    const teacher = await bySession(req.headers.get('x-session'), who.id);
+    if (!teacher) return json({ error: 'Login va parol bilan kiring', login: true }, 401);
+    const out = await teacherRoute(teacher, req.method, path, body);
+    return out instanceof Response ? out : json(out);
+  }
+  const name = [who.first_name, who.last_name].filter(Boolean).join(' ').slice(0, 100);
+  // Yozish faqat yangi odam yoki ism o'zgarganda: oddiy so'rov bazani band qilmaydi
+  let [user] = await sql`select * from users where tg_id = ${who.id}`;
+  if (user?.name !== name) [user] = await sql`insert into users (tg_id, name) values (${who.id}, ${name})
+    on conflict (bot_id, tg_id) do update set name = excluded.name returning *`;
+  const out = await parentRoute(user, req.method, path, body);
+  return out instanceof Response ? out : json(out);
 }
 
 export default { fetch: handle };

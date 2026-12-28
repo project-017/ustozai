@@ -45,6 +45,32 @@ const addText = (el, t) => { el.value = `${el.value.trim()} ${t}`.trim(); };
 
 export const teacherViews = {
   ...certViews,
+  async sub(me, _, nav) {
+    if (me.lock && !me.is_admin) return { body: html`<header class="sheet"><h1>Bot vaqtincha to'xtatilgan</h1></header><div class="card">Bosh ustozga murojaat qiling.</div>` };
+    const s = await api('t/sub'), dmy = (d) => d.split('-').reverse().join('.'), som = (n) => `${String(n).replace(/\B(?=(\d{3})+$)/g, ' ')} so'm`, wait = s.payments.find((p) => p.status === 'pending');
+    const say = s.lock === 'paused' ? "Bot administrator tomonidan to'xtatilgan" : s.lock ? "Obuna tugagan, bot to'xtagan" : s.left < 0 ? `Obuna tugagan. Yana ${s.grace + s.left} kun ishlaydi` : s.left === 0 ? 'Bugun oxirgi kun' : `${s.left} kun qoldi`;
+    let img = null;
+    return {
+      body: html`<header class="sheet"><h1>Obuna</h1><p class="soft">${say}</p></header>
+        <div class="kpis"><div><b>${dmy(s.until)}</b><span class="soft">gacha faol</span></div><div><b>${som(s.price)}</b><span class="soft">bir oyga</span></div></div>
+        ${s.lock && html`<div class="note warn" style="margin-bottom:12px">Ma'lumotlar saqlanib turibdi. ${s.lock === 'paused' ? 'Administrator bilan bog\'laning.' : "To'lov tasdiqlangach, bot o'sha joyidan davom etadi."}</div>`}
+        ${s.lock === 'paused' ? '' : wait ? html`<div class="card"><h3>To'lovingiz tekshirilmoqda</h3><p class="soft">${som(wait.amount)}, ${wait.months} oy. Tasdiqlangach, bot chatiga xabar keladi.</p></div>` : !s.card ? html`<div class="card">To'lov uchun administrator bilan bog'laning.</div>` : html`<form class="card" data-act="pay"><h3>To'lov qilish</h3>
+          <label class="f">Necha oyga<select name="m" data-change="sum">${[1, 3, 6, 12].map((n) => html`<option value="${n}">${n} oy: ${som(s.price * n)}</option>`)}</select></label>
+          <p style="margin-top:14px">Shu kartaga <b id="sum">${som(s.price)}</b> o'tkazing:</p><p class="cred" id="card" style="margin:6px 0 0"><b>${s.card}</b><br>${s.holder}</p><button type="button" class="btn alt small" style="margin-top:8px" data-act="copy">Karta raqamini nusxalash</button>
+          <label class="f">To'lov cheki rasmi<input type="file" name="f" accept="image/*" data-change="photo" required></label><div id="ph"></div><label class="f">Izoh (ixtiyoriy)<input name="n" maxlength="200"></label><button class="btn wide" style="margin-top:14px">Chekni yuborish</button></form>`}
+        ${s.support && html`<button class="btn alt wide" data-act="help">Administratorga yozish</button>`}
+        ${s.payments.length > 0 && html`<h2>To'lovlar tarixi</h2><div class="list">${s.payments.map((p) => html`<div class="row"><span class="grow"><b>${som(p.amount)}</b><span class="soft">${p.months} oy, ${day(p.created_at)}</span></span><span class="tag ${{ paid: 'ok', pending: 'warn', rejected: 'no' }[p.status]}">${{ paid: `${p.until && dmy(p.until)} gacha`, pending: 'tekshirilmoqda', rejected: 'tasdiqlanmadi' }[p.status]}</span></div>`)}</div>`}
+        ${me.lock && html`<button class="btn bad wide" style="margin-top:16px" data-act="out">Chiqish</button>`}`,
+      on: {
+        sum: (e, x) => { $('#sum').textContent = som(s.price * x.value); },
+        photo: async (e, x) => { img = x.files[0] ? await shrink(x.files[0]) : null; $('#ph').innerHTML = html`${img && html`<img class="photo" src="${img}" alt="Tanlangan chek">`}`; },
+        copy: async () => { await navigator.clipboard.writeText(s.card); toast('Nusxalandi'); },
+        help: () => tgApp.openTelegramLink(`https://t.me/${s.support}`),
+        pay: async (e, f) => { if (!img) throw new Error('Chek rasmini tanlang'); await api('t/pay', { months: f.m.value, image: img, note: f.n.value }); toast("Chek yuborildi. Tasdiqlangach, xabar beramiz."); await nav.refresh(); },
+        out: async () => { await api('t/logout', {}); session.set(''); await nav.login(); },
+      },
+    };
+  },
   login: (me, _, nav) => ({
     body: html`<div class="login"><div><img src="/ustoz/owl.svg" alt=""><h1>Bilimdon Ustoz</h1><p class="soft">Sinf jurnali, topshiriqlar va tahlil. Faqat ustozlar uchun.</p></div>
       <form data-act="login"><label class="f">Login<input name="l" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="30"></label>
@@ -86,6 +112,7 @@ export const teacherViews = {
           <button class="btn wide" style="margin-top:12px" data-act="link">Guruhni ulash</button></div>`}
         ${!me.group && !pg && html`<div class="card"><h3>Sinf guruhini ulang</h3><p class="soft">Ota-onalar boti (@${me.parent_bot}) guruhga qo'shilgach, topshiriqlar guruhga chiqadi va ota-onalar ro'yxatdan o'tadi.</p>
           <button class="btn wide" style="margin-top:12px" data-act="group">Guruhga qo'shish</button></div>`}
+        ${me.sub && me.sub.left <= 3 && html`<div class="card plan"><p><b>${me.sub.left < 0 ? 'Bot obunasi tugadi.' : me.sub.left === 0 ? 'Bot obunasining bugun oxirgi kuni.' : `Bot obunasi ${me.sub.left} kundan keyin tugaydi.`}</b></p><button class="btn alt small" data-act="sub">To'lash</button></div>`}
         ${total > 0 && html`<div class="kpis"><div><b>${done}/${total}</b><span class="soft">ish topshirildi</span></div><div><b>${avg === null ? '–' : `${avg}%`}</b><span class="soft">o'rtacha natija</span></div>
           <div><b>${late.length}</b><span class="soft">o'quvchi hali to'liq topshirmagan</span></div><div><b>${d.review.length}</b><span class="soft">ish tekshirishingizni kutyapti</span></div></div>`}
         ${!d.tomorrow && html`<div class="card plan"><p><b>Ertaga chiqadigan topshiriq yo'q.</b> Hozir tuzib qo'ysangiz, o'zi chiqadi.</p><button class="btn alt small" data-act="tomorrow">Tuzish</button></div>`}
@@ -114,6 +141,7 @@ export const teacherViews = {
         review: (e, b) => nav.go('review', { id: b.dataset.id }),
         approve: async (e, b) => { await api(`t/student/${b.dataset.id}`, { action: 'approve' }); toast('Qabul qilindi'); await nav.refresh(); },
         reject: async (e, b) => { if (await ask("So'rov rad etilsinmi?")) { await api(`t/student/${b.dataset.id}`, { action: 'remove' }); await nav.refresh(); } },
+        sub: () => nav.go('sub'),
         certs: () => nav.go('certs'),
         announce: () => nav.go('announce'),
         report: async () => { await api('t/report', {}); toast('Hisobot bot chatiga yuborildi'); },
@@ -162,7 +190,7 @@ export const teacherViews = {
   more: (me, _, nav) => ({
     body: html`<header class="sheet"><h1>${me.name}</h1><p class="soft">${me.is_admin ? 'Bosh ustoz' : 'Ustoz'}, login: ${me.login}</p></header><div class="list">
       ${[['certs', 'Sertifikatlar', "Shablondan rasm tayyorlab, guruhga yoki ota-onaga yuborish"], me.is_admin && ['teachers', 'Ustozlar', "Boshqa ustozlarga login va parol ochish"], ['announce', "E'lon yuborish", 'Guruhga yoki har bir ota-onaga'], ['csv', 'Baholar jurnali', 'Excel uchun fayl bot chatiga keladi'],
-        me.is_admin && ['settings', 'Sozlamalar', "Sinf nomi, vaqtlar, fanlar, sun'iy intellekt"], ['password', 'Parolni almashtirish', "Shubha bo'lsa, darhol almashtiring"]].filter(Boolean)
+        me.is_admin && ['settings', 'Sozlamalar', "Sinf nomi, vaqtlar, fanlar, sun'iy intellekt"], me.sub && ['sub', 'Obuna', `${me.sub.until.split('-').reverse().join('.')} gacha faol`], ['password', 'Parolni almashtirish', "Shubha bo'lsa, darhol almashtiring"]].filter(Boolean)
     .map(([k, t, s]) => html`<button class="row" data-act="go" data-to="${k}"><span class="grow"><b>${t}</b><span class="soft">${s}</span></span></button>`)}</div>
       <button class="btn bad wide" style="margin-top:16px" data-act="out">Chiqish</button>`,
     on: {
@@ -432,7 +460,7 @@ export const teacherViews = {
         <h2>Sun'iy intellekt (Gemini)</h2><form class="card" data-act="key"><p>${s.ai ? 'Kalit ulangan va ishlayapti.' : 'Kalit ulanmagan. Yozma ishlarni o\'zingiz tekshirasiz.'}</p>
           <p class="soft">Kalitni aistudio.google.com saytida «Get API key» orqali olasiz.</p>
           <label class="f">${s.ai ? 'Yangi kalit' : 'Kalit'}<input name="k" type="password" autocomplete="off" required></label><button class="btn wide" style="margin-top:10px">Tekshirish va ulash</button>
-          ${s.ai && html`<button type="button" class="btn bad wide" style="margin-top:8px" data-act="nokey">Kalitni o'chirish</button>`}</form>`,
+          ${s.ai_own && html`<button type="button" class="btn bad wide" style="margin-top:8px" data-act="nokey">Kalitni o'chirish</button>`}</form>`,
       on: {
         save: async (e, f) => { await api('t/settings', { class_name: f.c.value, publish_time: f.p.value, due_time: f.d.value, subjects: f.s.value.split('\n') }); toast('Saqlandi'); await nav.me(); },
         key: async (e, f) => { await api('t/ai-key', { key: f.k.value }); toast('Kalit ulandi'); await nav.me(); await nav.refresh(); },

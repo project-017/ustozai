@@ -1,0 +1,26 @@
+/* Egasining paneli: hisob daftari. Umumiy qismlar teacher.css dan, rang va raqamlar shu yerdan. */
+:root {
+  --bg: #f1f1f5; --paper: #fff; --ink: #201b2e; --soft: #625c73; --line: #dfdde8; --edge: #bdb8cc; --wash: #eae7f3;
+  --hero: #33264f; --hero-ink: #faf9fd; --hero-soft: #c6bcdf;
+  --act: #4b3580; --act-ink: #fff; --tick: #4b3580; --focus: #b87414; --track: #e2dfec; --fill: #6a50ab;
+}
+:root[data-theme=dark] {
+  --bg: #15121d; --paper: #201c2b; --ink: #efecf7; --soft: #aaa3bd; --line: #322c42; --edge: #51496a; --wash: #2b2539;
+  --hero: #33264f; --act: #b9a5ee; --act-ink: #1d1530; --tick: #b9a5ee; --focus: #f2c14e; --track: #352e47; --fill: #9880dc;
+}
+.sheet { border-bottom-color: #d8a23a; }
+.kpis b, .sum { font-variant-numeric: tabular-nums; }
+.sum { flex: none; font-weight: 650; text-align: right; }
+.big { font-size: 34px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.plot.num { padding-left: 46px; background-position: 46px 0, 46px 50%, 46px 100%; }
+.plot.num::before { content: attr(data-top); }
+.plot.num::after { content: attr(data-mid); }
+.plot.num + .xax { padding-left: 46px; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: 15px; }
+.facts dt { color: var(--soft); }
+.facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.step { counter-reset: s; list-style: none; padding: 0; }
+.step li { counter-increment: s; padding: 6px 0 6px 34px; position: relative; font-size: 15px; }
+.step li::before { content: counter(s); position: absolute; left: 0; top: 6px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--wash); font-size: 13px; font-weight: 650; }
+form.card > .btn { margin-top: 16px; }
+textarea.short { min-height: 70px; }

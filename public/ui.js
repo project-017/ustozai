@@ -15,7 +15,7 @@ export function toast(m) {
 }
 
 // Bitta manzilda ko'p bot ishlaydi: qaysi biri ekanini b bildiradi. Saqlanadigan narsalar ham bot bo'yicha alohida.
-export const BOT = new URLSearchParams(globalThis.location?.search).get('b') || '1';
+export const BOT = document.body.dataset.app === 'admin' ? 'admin' : new URLSearchParams(globalThis.location?.search).get('b') || '1';
 export const own = (key) => (BOT === '1' ? key : `${key}:${BOT}`);
 
 export const session = {

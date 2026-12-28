@@ -4,7 +4,7 @@ import { bySession } from '../lib/auth.js';
 import { onUpdate, onTeacherUpdate } from '../lib/hook.js';
 import { cronAll } from '../lib/billing.js';
 import { loadBot, hookSecret, isOwner } from '../lib/bots.js';
-import { adminRoute, onAdminUpdate } from '../lib/admin.js';
+import { adminRoute, adminLogin, onAdminUpdate } from '../lib/admin.js';
 import { parentRoute, teacherRoute, doLogin, HttpError } from '../lib/routes.js';
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
@@ -40,8 +40,10 @@ async function respond(req) {
     const post = async () => (req.method === 'POST' ? (await req.json().catch(() => null)) || {} : {});
     if (path.startsWith('a/')) {
       const who = await signed(req, 'admin');
-      if (!(await isOwner(who.id))) return json({ error: 'Bu ilova faqat bot egasi uchun.' }, 403);
-      const body = await post(), out = await asPlatform(() => adminRoute(req.method, path, body));
+      const body = await post();
+      if (path === 'a/login' && req.method === 'POST') return json(await asPlatform(() => adminLogin(who.id, body)));
+      if (!(await isOwner(who.id))) return json({ error: 'Login va parol bilan kiring', login: true }, 401);
+      const out = await asPlatform(() => adminRoute(who.id, req.method, path, body));
       return out instanceof Response ? out : json(out);
     }
     const b = await loadBot(Number(req.headers.get('x-bot')) || 1);

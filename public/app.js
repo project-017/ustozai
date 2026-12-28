@@ -54,7 +54,7 @@ const nav = {
   home() { stack.length = 1; return nav.render(); },
   tab(name) { stack = [[name, {}]]; return nav.render(); },
   refresh: () => nav.render(),
-  async me() { me = app === 'admin' ? {} : await api(staff ? 't/me' : 'me'); },
+  async me() { me = await api({ admin: 'a/me', teacher: 't/me' }[app] || 'me'); },
   login() { me = null; stack = [['login', {}]]; return nav.render(); },
   async reload() { await nav.me(); start(); await nav.render(); },
 };

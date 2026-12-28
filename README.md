@@ -3,7 +3,7 @@
 Boshlang'ich sinflar uchun Telegram botlar. Har bir o'qituvchiga ikkita bot (o'qituvchi va ota-onalar), hammasi bitta server va bitta bazada:
 - **Bilimdon** (`/`) – ota-onalar va sinf guruhi: kunlik topshiriq, baho, bo'shliqlar ustida qayta mashq
 - **Bilimdon Ustoz** (`/ustoz/`) – ustozlar, login va parol bilan: topshiriq tuzish, tekshirish, tahlil, hisobot, ustozlar ro'yxati
-- **Admin** (`/admin/`) – egasi uchun: yangi bot ochish, obuna va to'lovlar, statistika
+- **Admin** (`/admin/`) – egasi uchun: yangi bot ochish, obuna va to'lovlar, statistika. Login va parol xeshi `platform` jadvalida (`admin_login`, `admin_pass`), Sozlamalardan almashtiriladi
 
 ## Ko'p mijozli ishlash
 Har bir jadvalda `bot_id` bor. `lib/db.js` har bir so'rovni `app.bot` belgilangan tranzaksiyada bajaradi, RLS siyosati (`db/access.sql`) boshqa botning qatorlarini yashiradi. Bot belgilanmagan so'rov xato beradi. Ilova manzilidagi `?b=<id>` qaysi bot ekanini bildiradi, imzo shu botning tokeni bilan tekshiriladi.

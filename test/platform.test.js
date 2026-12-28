@@ -1,6 +1,5 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
 import { addTeacher, as, asBot, asPlatform, appSql, bots, calls, cron, hook, sql, tgDead } from './env.js';
 import { tkDate, addDays } from '../lib/time.js';
 
@@ -13,16 +12,23 @@ const two = { id: 2, parent: tok(11111), teacher: tok(22222) }, T = {}, P2 = as(
 const adminHook = (u) => hook(u, bots.hookSecret('admin'), 'hook/admin');
 const until = async (id = 2) => (await sql`select paid_until::text u from bots where id = ${id}`)[0].u;
 
-test('panel faqat egasiga ochiladi', async () => {
-  await bots.setConfig('admin_token', '3:admin');
-  const code = 'a'.repeat(32); await bots.setConfig('claim', crypto.createHash('sha256').update(code).digest('hex'));
-  assert.equal((await A('a/home')).status, 403);
-  const start = (id, text) => adminHook({ message: { chat: { id, type: 'private' }, from: { id }, text } });
-  assert.equal((await hook({ message: {} }, 'hook', 'hook/admin')).status, 403);
-  await start(901, `/start ${'b'.repeat(32)}`); assert.equal((await as(901)('a/home')).status, 403);
-  await start(900, `/start ${code}`); assert.equal((await A('a/home')).status, 200);
-  await start(901, `/start ${code}`); assert.equal((await as(901)('a/home')).status, 403); // havola bir martalik
-  assert.equal((await as(900)('me')).status, 200); // panel egasi oddiy botda oddiy odam
+test('panelga login va parol bilan kiriladi', async () => {
+  const { hashPass } = await import('../lib/auth.js'), X = as(901);
+  await bots.setConfig('admin_token', '3:admin'); assert.equal((await A('a/login', { login: 'ega', password: 'birinchi1' })).status, 403); // hali o'rnatilmagan
+  await bots.setConfig('admin_login', 'ega'); await bots.setConfig('admin_pass', await hashPass('birinchi1'));
+  const no = await A('a/home'); assert.equal(no.status, 401); assert.equal(no.body.login, true);
+  assert.equal((await A('a/login', { login: 'ega', password: 'xato' })).status, 403); assert.equal((await A('a/login', { login: 'boshqa', password: 'birinchi1' })).status, 403);
+  assert.equal((await A('a/login', { login: 'Ega', password: 'birinchi1' })).status, 200); assert.equal((await A('a/home')).status, 200); assert.equal((await A('a/me')).body.login, 'ega');
+  assert.equal((await X('a/home')).status, 401); // boshqa Telegram akkaunti kirmagan
+  await Promise.all(Array.from({ length: 8 }, () => X('a/login', { login: 'ega', password: 'taxmin' }))); assert.equal((await X('a/login', { login: 'ega', password: 'birinchi1' })).status, 429);
+  await sql`delete from login_attempts`; assert.equal((await X('a/login', { login: 'ega', password: 'birinchi1' })).status, 200);
+  assert.equal((await A('a/access', { login: 'ega2', old: 'xato', next: '' })).status, 403); assert.equal((await A('a/access', { login: 'ega2', old: 'birinchi1', next: 'qisqa' })).status, 400);
+  assert.equal((await A('a/access', { login: 'ega2', old: 'birinchi1', next: 'ikkinchi2' })).status, 200);
+  assert.equal((await A('a/home')).status, 200); assert.equal((await X('a/home')).status, 401); // parol almashsa, boshqalar chiqadi
+  assert.equal((await X('a/login', { login: 'ega', password: 'birinchi1' })).status, 403);
+  await A('a/logout', {}); assert.equal((await A('a/home')).status, 401); assert.equal((await A('a/login', { login: 'ega2', password: 'ikkinchi2' })).status, 200);
+  assert.equal((await hook({ message: {} }, 'hook', 'hook/admin')).status, 403); assert.equal((await as(900)('me')).status, 200);
+  assert.ok(!(await sql`select value from platform where key = 'admin_pass'`)[0].value.includes('ikkinchi2'));
 });
 
 test('sozlamalar', async () => {

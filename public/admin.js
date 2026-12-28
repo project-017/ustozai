@@ -65,6 +65,20 @@ const payActs = (nav) => ({
 });
 
 export const adminViews = {
+  login: (me, _, nav) => ({
+    body: html`<div class="login"><div><img src="/admin/owl.svg" alt=""><h1>Boshqaruv paneli</h1><p class="soft">Botlar, obunalar va to'lovlar.</p></div>
+      <form data-act="login"><label class="f">Login<input name="l" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="30"></label>
+        <label class="f">Parol<input name="p" type="password" autocomplete="current-password" required maxlength="100"></label>
+        <label class="check"><input type="checkbox" data-change="eye">Parolni ko'rsatish</label><p class="err" role="alert"></p><button class="btn wide">Kirish</button></form></div>`,
+    on: {
+      eye: (e, c) => { $('[name=p]').type = c.checked ? 'text' : 'password'; },
+      async login(e, f) {
+        $('.err').textContent = '';
+        try { await api('a/login', { login: f.l.value.trim(), password: f.p.value }); } catch (x) { $('.err').textContent = x.message; return; }
+        await nav.reload();
+      },
+    },
+  }),
   async home(me, _, nav) {
     const d = await api('a/home'), b = d.bots, live = b.filter((x) => !x.lock), paying = b.filter((x) => x.state === 'active' || (x.state === 'late' && x.paid));
     const [prev, now] = d.money.slice(-2), mb = d.disk / 1048576, week = d.days.slice(-7).reduce((a, x) => a + x.n, 0);
@@ -228,10 +242,20 @@ export const adminViews = {
         <div class="card"><h3>To'lov ma'lumotlari</h3><p class="soft">O'qituvchi ilovasining «Obuna» bo'limida ko'rinadi.</p><label class="f">Karta raqami<input name="card" maxlength="40" inputmode="numeric" value="${s.card}" placeholder="8600 0000 0000 0000" autocomplete="off"></label><label class="f">Karta egasi<input name="holder" maxlength="60" value="${s.holder}" autocomplete="off"></label><label class="f">Sizning Telegram manzilingiz<input name="support" maxlength="40" value="${s.support && `@${s.support}`}" placeholder="@ism" autocapitalize="none" autocomplete="off"></label></div>
         <button class="btn wide">Saqlash</button></form>
         <h2>Sun'iy intellekt (Gemini)</h2><form class="card" data-act="key"><p>${s.ai ? 'Kalit ulangan. Hamma yangi botlar shundan foydalanadi.' : "Kalit ulanmagan. Kalitsiz botlarda savolni o'qituvchi tuzadi va yozma ishlarni o'zi tekshiradi."}</p><p class="soft">Kalitni aistudio.google.com saytida «Get API key» orqali olasiz. Botlar ko'paysa, unda to'lovni yoqing: bepul limit hammaga yetmaydi.</p>
-          <label class="f">${s.ai ? 'Yangi kalit' : 'Kalit'}<input name="k" type="password" autocomplete="off" required></label><button class="btn wide">Tekshirish va ulash</button>${s.ai && html`<button type="button" class="btn bad wide" style="margin-top:8px" data-act="nokey">Kalitni o'chirish</button>`}</form>`,
+          <label class="f">${s.ai ? 'Yangi kalit' : 'Kalit'}<input name="k" type="password" autocomplete="off" required></label><button class="btn wide">Tekshirish va ulash</button>${s.ai && html`<button type="button" class="btn bad wide" style="margin-top:8px" data-act="nokey">Kalitni o'chirish</button>`}</form>
+        <h2>Panelga kirish</h2><form class="card" data-act="access"><label class="f" style="margin-top:0">Login<input name="login" required minlength="3" maxlength="30" value="${me.login}" autocapitalize="none" autocomplete="username" spellcheck="false"></label>
+          <label class="f">Hozirgi parol<input name="old" type="password" required autocomplete="current-password"></label><label class="f">Yangi parol, kamida 8 ta belgi<input name="next" type="password" minlength="8" maxlength="100" autocomplete="new-password"></label>
+          <label class="f">Yangi parol yana bir marta<input name="again" type="password" autocomplete="new-password"></label><p class="soft" style="margin-top:8px">Faqat loginni o'zgartirsangiz, yangi parolni bo'sh qoldiring. Parol almashsa, boshqa qurilmalardagi akkauntlar chiqariladi.</p><button class="btn wide">O'zgartirish</button></form>
+        <button class="btn bad wide" data-act="out">Paneldan chiqish</button>`,
       on: {
         save: async (e, f) => { await api('a/settings', { ...val(f), auto_block: f.auto_block.checked }); toast('Saqlandi'); await nav.refresh(); },
         key: async (e, f) => { await api('a/ai-key', { key: f.k.value }); toast('Kalit ulandi'); await nav.refresh(); },
+        access: async (e, f) => {
+          const v = Object.fromEntries(new FormData(f));
+          if (v.next !== v.again) throw new Error('Yangi parollar bir xil emas');
+          await api('a/access', { login: v.login.trim(), old: v.old, next: v.next }); toast("Kirish ma'lumotlari o'zgardi"); await nav.me(); await nav.refresh();
+        },
+        out: async () => { if (await ask("Paneldan chiqasizmi? Qayta kirguncha to'lov xabarlari kelmaydi.")) { await api('a/logout', {}); await nav.login(); } },
         nokey: async () => { if (await ask("Kalit o'chirilsinmi? Botlarda sun'iy intellekt to'xtaydi.")) { await api('a/ai-key', { key: '' }); await nav.refresh(); } },
       },
     };

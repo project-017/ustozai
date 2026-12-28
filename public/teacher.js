@@ -21,6 +21,27 @@ const shortDay = (d) => `${+d.slice(8)}.${d.slice(5, 7)}`;
 const creds = (r) => html`<div class="card"><h3>Kirish ma'lumotlari</h3><p class="soft">Parol faqat hozir ko'rinadi. Nusxalab, ustozning o'ziga shaxsiy xabarda yuboring.</p>
   <p class="cred" id="cred">Bot: @${r.bot}<br>Login: <b>${r.login}</b><br>Parol: <b>${r.password}</b></p><button class="btn wide" data-act="copy">Nusxalash</button></div>`;
 
+const WEEK = ['Ya', 'Du', 'Se', 'Cho', 'Pa', 'Ju', 'Sha'];
+const plusDay = (n) => isoDate(Date.now() + n * 864e5);
+const NUDGE = 3 * 36e5;
+const nudged = (t) => t && Date.now() - new Date(t) < NUDGE;
+async function remind(body) {
+  const r = await api('t/remind', body), out = [];
+  if (r.sent) out.push(`${r.sent} ta ota-onaga eslatma ketdi.`);
+  if (r.wait) out.push(`${r.wait} tasiga oxirgi 3 soatda yuborilgan.`);
+  if (r.failed) out.push(`${r.failed} tasiga yetmadi: botni to'xtatgan bo'lishi mumkin.`);
+  toast(out.join(' ') || 'Hamma topshirgan');
+}
+const trend = (now, was) => (now === null || was === null || was === undefined ? '' : now === was ? "Oldingi davr bilan bir xil" : `Oldingi davrdan ${Math.abs(now - was)}% ${now > was ? 'yuqori' : 'past'}`);
+const REPLIES = ['Barakalla, a\'lo ish!', "Yaxshi, yana harakat qiling.", "Yozuvga e'tibor bering.", 'Xatolar ustida qayta ishlang.', "Yechimni to'liq yozing."];
+const NEWS = [
+  ['Kunlik eslatma', "Hurmatli ota-onalar! Bugungi topshiriqlarni belgilangan vaqtgacha topshirishni unutmang."],
+  ['Minnatdorchilik', "Hurmatli ota-onalar! Farzandlaringizga yordam berayotganingiz uchun rahmat. Topshiriqlar yaxshi bajarilyapti."],
+  ["Kitob o'qish", "Hurmatli ota-onalar! Bugun farzandingiz 20 daqiqa ovoz chiqarib kitob o'qisin va o'qiganini so'zlab bersin."],
+  ["Yig'ilish", "Hurmatli ota-onalar! Ertaga soat 18:00 da onlayn yig'ilish bo'ladi. Havolani shu yerga yuboraman."],
+];
+const addText = (el, t) => { el.value = `${el.value.trim()} ${t}`.trim(); };
+
 export const teacherViews = {
   login: (me, _, nav) => ({
     body: html`<div class="login"><div><img src="/ustoz/owl.svg" alt=""><h1>Bilimdon Ustoz</h1><p class="soft">Sinf jurnali, topshiriqlar va tahlil. Faqat ustozlar uchun.</p></div>
@@ -54,12 +75,18 @@ export const teacherViews = {
   async today(me, _, nav) {
     const d = await api('t/home'), pg = d.pending_group;
     me.group = d.group;
+    const late = d.journal.map((s) => ({ ...s, miss: d.today.filter((a) => !s.marks[a.id]) })).filter((s) => s.miss.length);
+    const total = d.today.length * d.journal.length, done = d.today.reduce((n, a) => n + d.journal.filter((s) => s.marks[a.id]).length, 0);
+    const graded = d.today.reduce((n, a) => n + a.graded, 0), avg = graded ? Math.round(d.today.reduce((n, a) => n + (a.pct || 0) * a.graded, 0) / graded) : null;
     return {
       body: html`<header class="sheet"><h1>${me.class_name}</h1><p class="soft">${isoDate().split('-').reverse().join('.')}, ${d.students} o'quvchi</p></header>
         ${!me.group && pg && html`<div class="card"><h3>«${pg.title}» guruhi ulanishni so'rayapti</h3><p class="soft">Sizning sinf guruhingiz bo'lsa, ulang. Topshiriqlar shu guruhga chiqadi.</p>
           <button class="btn wide" style="margin-top:12px" data-act="link">Guruhni ulash</button></div>`}
         ${!me.group && !pg && html`<div class="card"><h3>Sinf guruhini ulang</h3><p class="soft">Ota-onalar boti (@${me.parent_bot}) guruhga qo'shilgach, topshiriqlar guruhga chiqadi va ota-onalar ro'yxatdan o'tadi.</p>
           <button class="btn wide" style="margin-top:12px" data-act="group">Guruhga qo'shish</button></div>`}
+        ${total > 0 && html`<div class="kpis"><div><b>${done}/${total}</b><span class="soft">ish topshirildi</span></div><div><b>${avg === null ? '–' : `${avg}%`}</b><span class="soft">o'rtacha natija</span></div>
+          <div><b>${late.length}</b><span class="soft">o'quvchi hali to'liq topshirmagan</span></div><div><b>${d.review.length}</b><span class="soft">ish tekshirishingizni kutyapti</span></div></div>`}
+        ${!d.tomorrow && html`<div class="card plan"><p><b>Ertaga chiqadigan topshiriq yo'q.</b> Hozir tuzib qo'ysangiz, o'zi chiqadi.</p><button class="btn alt small" data-act="tomorrow">Tuzish</button></div>`}
         <button class="btn ${!me.group && 'alt'} wide" data-act="new">Yangi topshiriq</button>
         ${d.pending.length > 0 && html`<h2>Yangi so'rovlar</h2><div class="list">${d.pending.map((p) => html`<div class="row"><span class="grow"><b>${p.name}</b><span class="soft">ota-ona: ${p.parent}</span></span>
           <button class="btn bad small" data-act="reject" data-id="${p.id}">Rad etish</button><button class="btn small" data-act="approve" data-id="${p.id}">Qabul</button></div>`)}</div>`}
@@ -69,11 +96,17 @@ export const teacherViews = {
           ${d.journal.length > 0 && html`<div class="journal"><table><thead><tr><th scope="col">O'quvchi</th>${d.today.map((a) => html`<th scope="col">${a.subject}</th>`)}</tr></thead>
             <tbody>${d.journal.map((s) => html`<tr><th scope="row">${s.name}</th>${d.today.map((a) => html`<td>${cell(s.marks[a.id])}</td>`)}</tr>`)}</tbody></table></div>`}
           <div class="list" style="margin-top:12px">${d.today.map((a) => html`<button class="row" data-act="open" data-id="${a.id}"><span class="grow"><b>${a.subject}</b><span class="soft">${a.topic}</span><span class="soft">${day(a.due_at)} ${hm(a.due_at)} gacha</span></span><span class="tag">${a.n}/${d.students}</span></button>`)}</div>`}
+        ${late.length > 0 && html`<h2>Hali topshirmaganlar</h2><div class="list">${late.map((s) => html`<div class="row"><span class="grow"><b>${s.name}</b><span class="soft">${s.miss.length === d.today.length && s.miss.length > 1 ? 'hech birini topshirmagan' : s.miss.map((a) => a.subject).join(', ')}</span></span>
+          ${nudged(s.nudged_at) ? html`<span class="tag">${hm(s.nudged_at)} da eslatildi</span>` : html`<button class="btn alt small" data-act="nudge" data-id="${s.id}">Eslatish</button>`}</div>`)}</div>
+          ${late.some((s) => !nudged(s.nudged_at)) && html`<button class="btn wide" style="margin-top:12px" data-act="nudgeAll">Hammasiga eslatish</button>`}`}
         <div class="btns"><button class="btn alt" data-act="announce">E'lon yuborish</button><button class="btn alt" data-act="report">Bugungi hisobot</button></div>`,
       on: {
         group: () => tgApp.openTelegramLink(`https://t.me/${me.parent_bot}?startgroup=sinf`),
         link: async () => { await api('t/group', { id: pg.id }); toast('Guruh ulandi'); await nav.refresh(); },
         new: () => nav.go('edit'),
+        tomorrow: () => nav.go('edit', { date: plusDay(1) }),
+        nudge: async (e, b) => { await remind({ student: b.dataset.id }); await nav.refresh(); },
+        nudgeAll: async () => { if (await ask("Topshirmagan barcha o'quvchilarning ota-onasiga eslatma yuborilsinmi?")) { await remind({}); await nav.refresh(); } },
         open: (e, b) => nav.go('assignment', { id: b.dataset.id }),
         review: (e, b) => nav.go('review', { id: b.dataset.id }),
         approve: async (e, b) => { await api(`t/student/${b.dataset.id}`, { action: 'approve' }); toast('Qabul qilindi'); await nav.refresh(); },
@@ -88,24 +121,28 @@ export const teacherViews = {
     const d = await api(`t/stats/${days}`), k = d.kpi;
     const max = Math.max(1, ...d.grades.map((g) => g.n));
     const subj = d.subjects.map((s) => s.subject);
+    const stars = d.students.filter((s) => s.done && !s.missed && s.avg >= 86).sort((a, b) => b.avg - a.avg || b.done - a.done).slice(0, 5);
     const plot = (key, title) => html`<div class="card"><h3>${title}</h3><div class="plot">${d.days.map((x, i) => html`<button data-act="pick" data-i="${i}" aria-label="${shortDay(x.date)}: ${x[key] === null ? "ma'lumot yo'q" : `${x[key]}%`}"><i style="height:${x[key] || 0}%"></i></button>`)}</div>
       <div class="xax"><span>${shortDay(d.days[0].date)}</span><span>${shortDay(d.days.at(-1).date)}</span></div><p class="read" data-read="${key}">Kunni tanlang, aniq raqam chiqadi.</p></div>`;
     return {
       body: html`<header class="sheet"><h1>Tahlil</h1><p class="soft">Shu kunlarda chiqqan topshiriqlar bo'yicha</p></header>
         <div class="chips">${[7, 14, 30].map((n) => html`<button class="chip" data-act="range" data-n="${n}" aria-pressed="${n === Number(days)}">${n} kun</button>`)}</div>
         ${!k.expected ? empty("Bu davrda topshiriq chiqmagan. Birinchi topshiriq chiqishi bilan tahlil shu yerda paydo bo'ladi.") : html`
-        <div class="kpis"><div><b>${k.rate}%</b><span class="soft">topshirildi (${k.done}/${k.expected})${k.waiting > 0 && html`, ${k.waiting} tasining muddati hali kelmagan`}</span></div><div><b>${k.avg === null ? '–' : `${k.avg}%`}</b><span class="soft">o'rtacha natija</span></div>
+        <div class="kpis"><div><b>${k.rate}%</b><span class="soft">topshirildi (${k.done}/${k.expected})${k.waiting > 0 && html`, ${k.waiting} tasining muddati hali kelmagan`}</span><span class="soft">${trend(k.expected > k.waiting ? Math.round(100 * k.done / (k.expected - k.waiting)) : null, d.prev.rate)}</span></div><div><b>${k.avg === null ? '–' : `${k.avg}%`}</b><span class="soft">o'rtacha natija</span><span class="soft">${trend(k.avg, d.prev.avg)}</span></div>
           <div><b>${k.late}</b><span class="soft">kechikkan ish</span></div><div><b>${k.practice}</b><span class="soft">takrorlash mashqi, ${k.practice_ok} tasi muvaffaqiyatli</span></div>
           <div><b>${k.gaps_open}</b><span class="soft">ochiq bo'shliq</span></div><div><b>${k.gaps_closed}</b><span class="soft">o'zlashtirilgan mavzu</span></div></div>
         ${d.attention.length > 0 && html`<h2>E'tibor kerak</h2><div class="list">${d.attention.map((s) => html`<button class="row" data-act="student" data-id="${s.id}"><span class="grow"><b>${s.name}</b><span class="soft">${s.missed ? `${s.missed} ta ish topshirilmagan` : "o'rtacha natijasi past"}</span></span>${s.avg !== null && html`<span class="tag ${s.avg < 56 && 'no'}">${s.avg}%</span>`}</button>`)}</div>`}
+        ${stars.length > 0 && html`<h2>Eng yaxshi natijalar</h2><div class="list">${stars.map((s) => html`<button class="row" data-act="student" data-id="${s.id}"><span class="grow"><b>${s.name}</b><span class="soft">${s.done} ta ish, qarzi yo'q</span></span><span class="tag ok">${s.avg}%</span></button>`)}</div><button class="btn alt wide" style="margin-top:12px" data-act="praise">Tabrik matnini tayyorlash</button>`}
         <h2>Kunlar bo'yicha</h2>${plot('rate', 'Topshirilgan ishlar ulushi')}${plot('avg', "O'rtacha natija")}
-        ${d.hard.length > 0 && html`<h2>Sinf qiynalgan mavzular</h2><div class="card">${d.hard.map((h) => meter(h.skill, h.pct, h.subject))}</div>`}
+        ${d.hard.length > 0 && html`<h2>Sinf qiynalgan mavzular</h2><div class="card">${d.hard.map((h, i) => html`<div class="topic">${meter(h.skill, h.pct, h.subject)}<button class="btn alt small" data-act="drill" data-i="${i}">Shu mavzuda topshiriq tuzish</button></div>`)}</div>`}
         <h2>Fanlar bo'yicha o'rtacha natija</h2><div class="card">${d.subjects.map((s) => meter(s.subject, s.avg, `${s.done}/${s.expected} topshirilgan`))}</div>
         <h2>Baholar soni</h2><div class="card">${d.grades.map((g) => html`<div class="meter"><div><span>«${g.grade}» baho</span><b>${g.n}</b></div><div class="bar"><i style="width:${100 * g.n / max}%"></i></div></div>`)}</div>
         <h2>O'quvchi va fanlar</h2><div class="journal heat"><table><thead><tr><th scope="col">O'quvchi</th>${subj.map((s) => html`<th scope="col">${s}</th>`)}</tr></thead>
           <tbody>${d.students.map((s) => html`<tr><th scope="row">${s.name}</th>${subj.map((x) => { const v = s.subjects[x] ?? null; return html`<td style="${v !== null && `background:color-mix(in srgb, var(--fill) ${Math.round(v * .45)}%, var(--paper))`}">${v === null ? '–' : v}</td>`; })}</tr>`)}</tbody></table></div>
         <p class="soft" style="margin-top:8px">Raqamlar o'rtacha foiz. Katak qanchalik to'q bo'lsa, natija shuncha yuqori.</p>`}`,
       on: {
+        praise: () => nav.go('announce', { text: `Oxirgi ${days} kunda eng yaxshi natija ko'rsatgan o'quvchilarimiz:\n\n${stars.map((s) => `⭐ ${s.name}`).join('\n')}\n\nBarakalla! Hammangizga omad!` }),
+        drill: (e, b) => { const h = d.hard[b.dataset.i]; return nav.go('edit', { subject: h.subject, topic: h.skill }); },
         range: (e, b) => nav.replace('stats', { days: b.dataset.n }),
         student: (e, b) => nav.go('student', { id: b.dataset.id }),
         pick(e, b) {
@@ -155,11 +192,32 @@ export const teacherViews = {
 
   async assignments(me, _, nav) {
     const l = await api('t/assignments');
+    const kind = (a) => (a.status !== 'published' ? a.status : new Date(a.due_at) > new Date() ? 'open' : 'closed');
+    const on = (a) => (a.status !== 'draft' && a.publish_at ? isoDate(a.publish_at) : '');
+    const week = [0, 1, 2, 3, 4, 5, 6].map(plusDay);
+    let pick = 'all', date = '', q = '';
+    const row = (a) => html`<button class="row" data-act="open" data-id="${a.id}" data-st="${a.status}"><span class="grow"><b>${a.subject}</b><span class="soft">${a.topic}</span>${a.publish_at && html`<span class="soft">${day(a.publish_at)} ${hm(a.publish_at)}</span>`}</span><span class="tag ${STATUS[a.status][1]}">${a.status === 'published' ? `${a.n} ta ish` : STATUS[a.status][0]}</span></button>`;
+    const draw = () => {
+      const list = l.filter((a) => (date ? on(a) === date : pick === 'all' || kind(a) === pick) && `${a.subject} ${a.topic}`.toLowerCase().includes(q));
+      $$('.week button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.d === date));
+      $$('.chip').forEach((b) => b.setAttribute('aria-pressed', !date && b.dataset.k === pick));
+      $('#out').innerHTML = html`${date && html`<button class="btn alt wide" style="margin-bottom:12px" data-act="new">${shortDay(date)} kuniga topshiriq tuzish</button>`}
+        ${list.length ? html`<div class="list">${list.map(row)}</div>` : html`<div class="card soft">${date ? 'Bu kunga topshiriq rejalashtirilmagan.' : 'Mos topshiriq topilmadi.'}</div>`}`;
+    };
     return {
       body: html`<header class="sheet"><h1>Topshiriqlar</h1><p class="soft">Oldindan tuzib qo'ysangiz, vaqti kelganda o'zi chiqadi.</p></header>
-        <button class="btn wide" style="margin-bottom:16px" data-act="new">Yangi topshiriq</button>
-        ${l.length ? html`<div class="list">${l.map((a) => html`<button class="row" data-act="open" data-id="${a.id}" data-st="${a.status}"><span class="grow"><b>${a.subject}</b><span class="soft">${a.topic}</span>${a.publish_at && html`<span class="soft">${day(a.publish_at)} ${hm(a.publish_at)}</span>`}</span><span class="tag ${STATUS[a.status][1]}">${a.status === 'published' ? `${a.n} ta ish` : STATUS[a.status][0]}</span></button>`)}</div>` : empty("Hali topshiriq yo'q. Birinchisini tuzing.")}`,
-      on: { new: () => nav.go('edit'), open: (e, b) => nav.go(b.dataset.st === 'published' ? 'assignment' : 'edit', { id: b.dataset.id }) },
+        <button class="btn wide" data-act="new">Yangi topshiriq</button>
+        <h2>Bir haftalik reja</h2><div class="week">${week.map((d) => { const n = l.filter((a) => on(a) === d).length; return html`<button data-act="day" data-d="${d}" aria-pressed="false" aria-label="${shortDay(d)}: ${n} ta topshiriq"><span>${WEEK[new Date(`${d}T12:00:00Z`).getUTCDay()]}</span><b>${+d.slice(8)}</b><i class="${n && 'has'}">${n || '–'}</i></button>`; })}</div>
+        ${l.length ? html`<h2>Ro'yxat</h2><div data-input="find"><input type="search" placeholder="Fan yoki mavzuni qidirish" aria-label="Qidirish" style="margin:0 0 12px"></div>
+        <div class="chips">${[['all', 'Hammasi'], ['open', 'Faol'], ['scheduled', 'Rejada'], ['draft', 'Qoralama'], ['closed', 'Tugagan']].map(([k, t]) => html`<button class="chip" data-act="pick" data-k="${k}">${t}</button>`)}</div><div id="out"></div>` : html`<div id="out" hidden></div><div style="margin-top:20px">${empty("Hali topshiriq yo'q. Birinchisini tuzing.")}</div>`}`,
+      ready: draw,
+      on: {
+        new: () => nav.go('edit', date ? { date } : {}),
+        day: (e, b) => { if (!l.length) return nav.go('edit', { date: b.dataset.d }); date = date === b.dataset.d ? '' : b.dataset.d; return draw(); },
+        pick: (e, b) => { pick = b.dataset.k; date = ''; draw(); },
+        find: (e) => { q = e.target.value.trim().toLowerCase(); draw(); },
+        open: (e, b) => nav.go(b.dataset.st === 'published' ? 'assignment' : 'edit', { id: b.dataset.id }),
+      },
     };
   },
 
@@ -167,12 +225,14 @@ export const teacherViews = {
     const a = await api(`t/a/${id}`);
     return {
       body: html`<header class="sheet"><p class="soft">${a.subject}</p><h1>${a.topic}</h1><p class="soft">Muddat: ${day(a.due_at)}, ${hm(a.due_at)}</p></header>
+        ${a.students.some((s) => !s.sid) && html`<button class="btn alt wide" data-act="nudge">Topshirmaganlarga eslatish (${a.students.filter((s) => !s.sid).length})</button>`}
         <h2>O'quvchilar</h2>${a.students.length ? html`<div class="list">${a.students.map((s) => workRow(s))}</div>` : html`<div class="card soft">Hali o'quvchi qabul qilinmagan.</div>`}
         <h2>Savollar</h2>${a.questions.map((q, i) => html`<div class="card"><div style="display:flex;justify-content:space-between"><span class="soft">${i + 1}. ${TYPES[q.type]}</span>${q.pct !== null && html`<span class="tag ${q.pct >= 70 ? 'ok' : 'no'}">${q.pct}%</span>`}</div><p class="q">${q.text}</p>${q.answer && html`<p class="soft">Javob: ${q.answer}</p>`}</div>`)}
         <h2>Muddatni uzaytirish</h2><form class="card" data-act="due"><div class="two"><input type="date" name="d" value="${isoDate(a.due_at)}" aria-label="Sana"><input type="time" name="t" value="${hm(a.due_at)}" aria-label="Vaqt"></div><button class="btn alt wide" style="margin-top:10px">Saqlash</button></form>
         <div class="btns"><button class="btn alt" data-act="copy">Nusxa olish</button><button class="btn bad" data-act="del">O'chirish</button></div>`,
       on: {
         review: (e, b) => nav.go('review', { id: b.dataset.id }),
+        nudge: async () => { if (await ask('Topshirmaganlarning ota-onasiga eslatma yuborilsinmi?')) await remind({ assignment: id }); },
         due: async (e, f) => { await api(`t/a/${id}/due`, { due_date: f.d.value, due_time: f.t.value }); toast('Muddat yangilandi'); await nav.refresh(); },
         copy: () => nav.go('edit', { copy: id }),
         del: async () => { if (await ask("Topshiriq va unga topshirilgan barcha ishlar o'chadi. Davom etasizmi?")) { await api(`t/a/${id}/delete`, {}); nav.back(); } },
@@ -180,9 +240,9 @@ export const teacherViews = {
     };
   },
 
-  async edit(me, { id, copy }, nav) {
-    const src = id || copy ? await api(`t/a/${id || copy}`) : null;
-    const now = hm(new Date()), tomorrow = isoDate(Date.now() + 864e5), date = now < me.publish_time ? isoDate() : tomorrow;
+  async edit(me, { id, copy, subject, topic, date: on }, nav) {
+    const src = id || copy ? await api(`t/a/${id || copy}`) : subject || topic ? { subject, topic, note: '', questions: [] } : null;
+    const now = hm(new Date()), tomorrow = isoDate(Date.now() + 864e5), date = on || (now < me.publish_time ? isoDate() : tomorrow);
     const keep = id && src.publish_at;
     let qs = src ? src.questions.map(({ type, text, options, answer, explanation, skill }) => ({ type, text, options, answer, explanation, skill })) : [];
     let photo = null;
@@ -265,15 +325,16 @@ export const teacherViews = {
   async review(me, { id }, nav) {
     const s = await api(`t/s/${id}`);
     return {
-      body: html`<header class="sheet"><p class="soft">${s.subject}: ${s.topic}</p><h1>${s.name}</h1></header>
+      body: html`<header class="sheet"><p class="soft">${s.subject}: ${s.topic}</p><h1>${s.name}</h1>${s.waiting > 0 && html`<p class="soft">Yana ${s.waiting} ta ish tekshirishni kutyapti</p>`}</header>
         <form data-act="save">${s.answers.map((a, i) => html`<div class="card" data-id="${a.id}"><p class="soft">${i + 1}. ${TYPES[a.type]}</p><p class="q"><b>${a.text}</b></p>
           <div class="note">${a.given || (a.photo ? 'Rasm yuborilgan' : 'Javob yozilmagan')}</div>${a.photo && html`<div data-ph="${a.id}"></div>`}
           ${a.answer && html`<p class="soft" style="margin-top:8px">${a.type === 'open' ? 'Namuna' : "To'g'ri javob"}: ${a.answer}</p>`}
           <label class="f">Ball (0–100%)<input type="number" data-s min="0" max="100" inputmode="numeric" required value="${a.score === null ? '' : Math.round(a.score * 100)}"></label>
+          <div class="quick">${[[0, "Noto'g'ri"], [50, 'Yarmi'], [100, "To'g'ri"]].map(([v, l]) => html`<button type="button" class="btn alt small" data-act="score" data-v="${v}">${l}</button>`)}</div>
           <label class="f">Izoh ${a.by_ai && "(sun'iy intellekt yozgan)"}<textarea data-c style="min-height:60px">${a.comment}</textarea></label></div>`)}
           <div class="card"><label class="f" style="margin-top:0">Baho<select name="g"><option value="">Ballga qarab avtomatik</option>${[5, 4, 3, 2].map((g) => html`<option value="${g}" ${s.teacher_grade === g && 'selected'}>${g}</option>`)}</select></label>
-          <label class="f">Umumiy izoh<textarea name="c">${s.teacher_comment}</textarea></label></div>
-          <button class="btn wide">Saqlash va ota-onaga yuborish</button></form>`,
+          <label class="f">Umumiy izoh<textarea name="c">${s.teacher_comment}</textarea></label><div class="chips wrap">${REPLIES.map((r) => html`<button type="button" class="chip" data-act="reply">${r}</button>`)}</div></div>
+          <button class="btn wide">Saqlash va ota-onaga yuborish</button>${s.next && html`<p class="soft" style="text-align:center;margin-top:8px">Saqlangach, keyingi ish ochiladi.</p>`}</form>`,
       ready(root) {
         for (const a of s.answers.filter((x) => x.photo)) {
           photoUrl(a.id).then((u) => { const i = new Image(); i.className = 'photo'; i.alt = 'Daftar rasmi'; i.src = u; $(`[data-ph="${a.id}"]`, root)?.append(i); }).catch((e) => toast(e.message));
@@ -282,18 +343,32 @@ export const teacherViews = {
       on: {
         async save(e, f) {
           await api(`t/s/${id}`, { teacher_grade: f.g.value, teacher_comment: f.c.value, answers: $$('[data-id]', f).map((x) => ({ id: x.dataset.id, score: $('[data-s]', x).value === '' ? null : $('[data-s]', x).value / 100, comment: $('[data-c]', x).value })) });
-          toast('Saqlandi, ota-onaga xabar yuborildi'); nav.back();
+          toast('Saqlandi, ota-onaga xabar yuborildi');
+          if (s.next) await nav.replace('review', { id: s.next }); else await nav.back();
         },
+        score: (e, b) => { $('[data-s]', b.closest('.card')).value = b.dataset.v; },
+        reply: (e, b) => addText($('[name=c]'), b.textContent),
       },
     };
   },
 
   async students(me, _, nav) {
     const l = await api('t/students');
+    let by = 'name', q = '';
+    const order = { name: () => 0, low: (a, b) => (a.avg ?? 9) - (b.avg ?? 9), top: (a, b) => (b.avg ?? 0) - (a.avg ?? 0), gaps: (a, b) => b.gaps - a.gaps };
+    const draw = () => {
+      const list = l.filter((s) => `${s.name} ${s.parent}`.toLowerCase().includes(q)).sort(order[by]);
+      $$('.chip').forEach((b) => b.setAttribute('aria-pressed', b.dataset.k === by));
+      $('#out').innerHTML = html`${list.length ? html`<div class="list">${list.map((s) => html`<button class="row" data-act="open" data-id="${s.id}"><span class="grow"><b>${s.name}</b><span class="soft">${s.status === 'pending' ? 'tasdiqlash kutilmoqda' : `${s.n} ta ish${s.gaps ? `, ${s.gaps} ta bo'shliq` : ''}`}</span></span>${s.avg !== null && html`<b>${s.avg.toFixed(1)}</b>`}</button>`)}</div>` : html`<div class="card soft">Bunday o'quvchi topilmadi.</div>`}`;
+    };
     return {
       body: html`<header class="sheet"><h1>O'quvchilar</h1><p class="soft">${l.filter((s) => s.status === 'active').length} nafar</p></header>
-        ${l.length ? html`<div class="list">${l.map((s) => html`<button class="row" data-act="open" data-id="${s.id}"><span class="grow"><b>${s.name}</b><span class="soft">${s.status === 'pending' ? 'tasdiqlash kutilmoqda' : `${s.n} ta ish${s.gaps ? `, ${s.gaps} ta bo'shliq` : ''}`}</span></span>${s.avg !== null && html`<b>${s.avg.toFixed(1)}</b>`}</button>`)}</div>` : empty("Ota-onalar guruhdagi tugma orqali ro'yxatdan o'tgach, shu yerda ko'rinadi.")}`,
+        ${l.length ? html`<div data-input="find"><input type="search" placeholder="O'quvchi yoki ota-ona ismi" aria-label="Qidirish" style="margin:0 0 12px"></div>
+        <div class="chips">${[['name', "Ism bo'yicha"], ['low', 'Past baho oldin'], ['top', 'Yuqori baho oldin'], ['gaps', "Bo'shlig'i ko'p"]].map(([k, t]) => html`<button class="chip" data-act="sort" data-k="${k}">${t}</button>`)}</div><div id="out"></div>` : empty("Ota-onalar guruhdagi tugma orqali ro'yxatdan o'tgach, shu yerda ko'rinadi.")}`,
+      ready: () => l.length && draw(),
       on: {
+        sort: (e, b) => { by = b.dataset.k; draw(); },
+        find: (e) => { q = e.target.value.trim().toLowerCase(); draw(); },
         open: (e, b) => nav.go('student', { id: b.dataset.id }),
       },
     };
@@ -302,16 +377,32 @@ export const teacherViews = {
   async student(me, { id }, nav) {
     const s = await api(`t/student/${id}`);
     const act = async (b) => { await api(`t/student/${id}`, b); };
+    // Qo'shilishidan oldin muddati o'tgan topshiriqlar hisobga olinmaydi
+    const own = s.works.filter((w) => w.sid || new Date(w.due_at) > new Date(s.created_at)), done = own.filter((w) => w.sid), graded = done.filter((w) => w.pct !== null);
+    const owed = own.filter((w) => !w.sid && new Date(w.due_at) < new Date()).length;
+    const mean = (l) => Math.round(l.reduce((n, w) => n + w.pct, 0) / l.length), last = graded.slice(0, 12).reverse();
     return {
       body: html`<header class="sheet"><h1>${s.name}</h1><p class="soft">ota-ona: ${s.parent}</p></header>
         ${s.status === 'pending' && html`<button class="btn wide" data-act="ok">Sinfga qabul qilish</button>`}
-        ${s.status === 'active' && html`<button class="btn alt wide" data-act="report">Haftalik natijani ota-onaga yuborish</button>`}
+        ${s.status === 'active' && html`<button class="btn alt wide" data-act="report">Haftalik natijani ota-onaga yuborish</button>
+        <details class="card" style="margin-top:12px"><summary><b>Ota-onaga xabar yozish</b></summary><form data-act="message"><label class="f">Matn<textarea name="t" required maxlength="2000" placeholder="Masalan: Bugun juda yaxshi ishladi, barakalla!"></textarea></label><p class="soft" style="margin-top:6px">Xabar bot orqali boradi. Javobini bot sizga yetkazmaydi.</p><button class="btn wide" style="margin-top:10px">Yuborish</button></form></details>`}
+        ${own.length > 0 && html`<div class="kpis" style="margin-top:16px"><div><b>${done.length}/${own.length}</b><span class="soft">ish topshirgan</span></div><div><b>${graded.length ? `${mean(graded)}%` : '–'}</b><span class="soft">o'rtacha natija</span></div><div><b>${owed}</b><span class="soft">muddati o'tgan qarz</span></div><div><b>${done.filter((w) => w.late).length}</b><span class="soft">kechikkan ish</span></div></div>`}
+        ${last.length > 0 && html`<h2>Oxirgi natijalar</h2><div class="card"><div class="plot">${last.map((w, i) => html`<button data-act="pick" data-i="${i}" aria-label="${w.subject}: ${w.pct}%"><i style="height:${Math.max(2, w.pct)}%"></i></button>`)}</div><p class="read" style="margin-top:8px">Ustunni bosing, qaysi ish ekani chiqadi.</p></div>
+        <h2>Fanlar bo'yicha</h2><div class="card">${[...new Set(graded.map((w) => w.subject))].sort().map((x) => { const g = graded.filter((w) => w.subject === x); return meter(x, mean(g), `${g.length} ta ish`); })}</div>`}
+        <h2>Shaxsiy qayd</h2><form class="card" data-act="note"><p class="soft">Faqat ustozlar ko'radi, ota-onaga chiqmaydi.</p><textarea name="n" maxlength="2000" aria-label="Qayd" style="min-height:76px" placeholder="Masalan: ko'paytirish jadvalini takrorlash kerak">${s.note}</textarea><button class="btn alt wide" style="margin-top:10px">Qaydni saqlash</button></form>
         <h2>Bilimidagi bo'shliqlar</h2>${s.gaps.length ? html`<div class="list">${s.gaps.map((g) => html`<div class="row"><span class="grow"><b>${g.topic}</b><span class="soft">${g.subject}, ${g.n} marta mashq qilgan</span></span><span class="tag ${g.closed ? 'ok' : 'warn'}">${g.closed ? "o'zlashtirdi" : `${g.level}/3 bosqich`}</span></div>`)}</div>` : html`<div class="card soft">Hozircha bo'shliq aniqlanmagan.</div>`}
         <h2>Ishlari</h2>${s.works.length ? html`<div class="list">${s.works.map((w) => workRow(w))}</div>` : html`<div class="card soft">Hali topshiriq chiqmagan.</div>`}
         <h2>Ma'lumot</h2><form class="card" data-act="rename"><label class="f" style="margin-top:0">Ism-familiya<input name="n" value="${s.name}" maxlength="60"></label><button class="btn alt wide" style="margin-top:10px">Saqlash</button></form>
         <button class="btn bad wide" data-act="rm">Sinfdan chiqarish</button>`,
       on: {
         report: async () => { await api(`t/student/${id}/report`, {}); toast('Ota-onaga yuborildi'); },
+        message: async (e, f) => { await api(`t/student/${id}/message`, { text: f.t.value }); f.reset(); f.closest('details').open = false; toast('Ota-onaga yuborildi'); },
+        note: async (e, f) => { await act({ action: 'note', note: f.n.value }); toast('Qayd saqlandi'); },
+        pick(e, b) {
+          const w = last[b.dataset.i];
+          $$('.plot button').forEach((y) => y.classList.toggle('on', y === b));
+          $('.read').textContent = `${w.subject}, ${w.topic}: ${w.pct}%, baho ${w.grade}`;
+        },
         ok: async () => { await act({ action: 'approve' }); await nav.refresh(); },
         review: (e, b) => nav.go('review', { id: b.dataset.id }),
         rename: async (e, f) => { await act({ action: 'rename', name: f.n.value }); toast('Saqlandi'); await nav.refresh(); },
@@ -320,10 +411,10 @@ export const teacherViews = {
     };
   },
 
-  announce: (me, _, nav) => ({
-    body: html`<header class="sheet"><h1>E'lon yuborish</h1></header><form data-act="send"><label class="f">Matn<textarea name="t" required maxlength="3000" style="min-height:140px"></textarea></label>
+  announce: (me, { text }, nav) => ({
+    body: html`<header class="sheet"><h1>E'lon yuborish</h1><p class="soft">Tayyor matnni tanlab, o'zingizga moslang.</p></header><div class="chips">${NEWS.map(([k], i) => html`<button class="chip" data-act="tpl" data-i="${i}">${k}</button>`)}</div><form data-act="send"><label class="f">Matn<textarea name="t" required maxlength="3000" style="min-height:180px">${text}</textarea></label>
       <label class="f">Kimga<select name="to"><option value="group">Sinf guruhiga</option><option value="parents">Har bir ota-onaga shaxsiy</option></select></label><button class="btn wide" style="margin-top:14px">Yuborish</button></form>`,
-    on: { async send(e, f) { const r = await api('t/announce', { text: f.t.value, to: f.to.value }); toast(f.to.value === 'group' ? 'Guruhga yuborildi' : `${r.sent} ota-onaga yuborildi`); nav.back(); } },
+    on: { tpl: (e, b) => { $('[name=t]').value = NEWS[b.dataset.i][1]; }, async send(e, f) { const r = await api('t/announce', { text: f.t.value, to: f.to.value }); toast(f.to.value === 'group' ? 'Guruhga yuborildi' : `${r.sent} ota-onaga yuborildi`); nav.back(); } },
   }),
 
   async settings(me, _, nav) {

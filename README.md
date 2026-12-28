@@ -8,7 +8,7 @@
 - `public/` – Mini App (yig'ishsiz, oddiy JS)
 - `api/index.js` – Vercel funksiyasi: Mini App API, ikki bot webhooki (`/api/hook`, `/api/hook/ustoz`), jadval (`/api/cron`)
 - `lib/` – baholash, AI (Gemini), bot, jadval mantig'i
-- `db/schema.sql`, `db/002_teachers.sql`, `db/003_games.sql`, `db/access.sql` (shu tartibda) – Supabase Postgres jadvallari va ilova foydalanuvchisi
+- `db/schema.sql`, `db/002_teachers.sql`, `db/003_games.sql`, `db/004_teacher_tools.sql`, `db/access.sql` (shu tartibda) – Supabase Postgres jadvallari va ilova foydalanuvchisi
 
 ## Muhit o'zgaruvchilari (Vercel)
 `DATABASE_URL`, `BOT_TOKEN`, `BOT_USERNAME`, `HOOK_SECRET`, `CRON_SECRET`. Ustozlar boti tokeni bazadagi `settings.teacher_token` da yoki `TEACHER_BOT_TOKEN` da turadi (`TEACHER_BOT_USERNAME` ixtiyoriy). Gemini kaliti ilovaning Sozlamalar bo'limidan kiritiladi va bazada saqlanadi.

@@ -241,3 +241,33 @@ test("bot buyruqlari: /ai va /farzand", async () => {
   await say('/ai'); assert.equal((await P('me')).body.ai_ok, !before);
   await say('/farzand'); assert.match(calls.at(-1).reply_markup.inline_keyboard[0][0].web_app.url, /v=yangi/);
 });
+
+test("ustoz vositalari: eslatma, qayd, xabar, ketma-ket tekshirish", async () => {
+  await sql`delete from login_attempts`;
+  ses.token = (await T('t/login', { login: 'ona', password: 'yangiparol9' })).body.token; // oldingi sinov vaqtni surib, sessiyani tugatgan
+  const [a] = await sql`insert into assignments (subject, topic, status, publish_at, due_at) values ('Matematika', '<Bo''lish>', 'published', now(), now() + interval '1 day') returning id`;
+  await sql`insert into students (name, parent_id, status) values ('Kutayotgan', 3, 'pending')`;
+  calls.length = 0;
+  const one = (await T('t/remind', { student: kid, assignment: a.id })).body; assert.deepEqual(one, { sent: 1, wait: 0, failed: 0 });
+  assert.equal(calls.length, 1); assert.equal(calls[0].chat_id, 2); assert.equal(calls[0].bot, 'parent'); assert.match(calls[0].text, /&lt;Bo'lish&gt;/);
+  assert.equal((await T('t/remind', { student: kid, assignment: a.id })).body.wait, 1, '3 soat ichida qayta yuborilmaydi');
+  assert.equal(calls.length, 1);
+  await sql`insert into submissions (assignment_id, student_id, status) values (${a.id}, ${kid}, 'teacher')`;
+  await sql`update students set nudged_at = null`;
+  assert.equal((await T('t/remind', { student: kid, assignment: a.id })).body.sent, 0, 'topshirganga eslatma ketmaydi');
+
+  await T(`t/student/${kid}`, { action: 'note', note: 'maxfiy qayd' });
+  assert.equal((await T(`t/student/${kid}`)).body.note, 'maxfiy qayd');
+  for (const path of ['me', `child/${kid}`, `child/${kid}/class`, `child/${kid}/a/${a.id}`]) assert.ok(!JSON.stringify((await P(path)).body).includes('maxfiy'), path);
+  calls.length = 0;
+  assert.equal((await T(`t/student/${kid}/message`, { text: ' ' })).status, 400);
+  assert.equal((await T(`t/student/${kid}/message`, { text: 'Salom <b>' })).status, 200);
+  assert.equal(calls[0].chat_id, 2); assert.match(calls[0].text, /Salom &lt;b&gt;/);
+  assert.notEqual((await P(`t/student/${kid}/message`, { text: 'x' })).status, 200); assert.notEqual((await P('t/remind', {})).status, 200);
+
+  const [o] = await sql`insert into students (name, parent_id, status) values ('Ikkinchi', 3, 'active') returning id`;
+  const [w2] = await sql`insert into submissions (assignment_id, student_id, status) values (${a.id}, ${o.id}, 'teacher') returning id`;
+  const [w1] = await sql`select id from submissions where assignment_id = ${a.id} and student_id = ${kid}`;
+  assert.equal((await T(`t/s/${w1.id}`)).body.next, w2.id); assert.ok((await T(`t/s/${w2.id}`)).body.waiting >= 1);
+  assert.equal(typeof (await T('t/home')).body.tomorrow, 'number'); assert.ok('avg' in (await T('t/stats/7')).body.prev);
+});

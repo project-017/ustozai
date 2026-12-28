@@ -85,6 +85,7 @@ try {
   const q = new URLSearchParams(location.search);
   if (staff) { if (!me.must_change && q.get('v') === 'stats') stack = [['stats', {}]]; if (!me.must_change && q.get('s')) stack.push(['review', { id: q.get('s') }]); } else if (me.children.length) {
     if (q.get('c')) stack = [['home', { c: q.get('c') }]];
+    if (q.get('v') === 'results') stack = [['results', { c: q.get('c') }]];
     if (q.get('v') === 'yangi') stack.push(['register', {}]);
     if (q.get('a') && q.get('c')) stack.push(['task', { c: q.get('c'), a: q.get('a') }]);
   }

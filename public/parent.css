@@ -101,3 +101,8 @@ h2.first { margin-top: 4px; }
 #game .wins .on { background: #ffc24b !important; }
 .final { text-align: center; padding: 26px 16px; }
 .final b { display: block; font-size: 64px; line-height: 1; font-weight: 700; }
+
+.certs { display: flex; gap: 12px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px 6px; }
+.certs button { flex: none; width: 210px; padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.35; text-align: left; cursor: pointer; }
+.certs canvas { display: block; width: 100%; height: auto; border: 1px solid var(--line); margin-bottom: 6px; background: var(--wash); }
+.certs b { display: block; font-weight: 650; }

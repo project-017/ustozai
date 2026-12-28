@@ -64,3 +64,21 @@ main:has(.login) { padding-bottom: 0; }
 .week i.has { background: var(--green-wash); color: var(--green); }
 .week button[aria-pressed=true] { background: var(--wash); box-shadow: inset 0 -3px 0 var(--tick); }
 .week button:focus-visible { outline-offset: -3px; }
+
+/* Sertifikat: tanlov paytida ko'rinish tepada turadi */
+.pv { position: sticky; top: 0; z-index: 3; margin: 0 -16px; padding: 8px 16px; background: var(--bg); }
+.pv canvas { display: block; width: 100%; height: auto; border: 1px solid var(--edge); }
+.pv > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 42px; margin-top: 6px; font-size: 14px; }
+.pv span { flex: 1; text-align: center; overflow-wrap: anywhere; }
+.pv .btn { min-width: 48px; font-size: 20px; line-height: 1; }
+.pv.still, main:has(input:not([type=checkbox]):not([type=radio]):focus, textarea:focus) .pv { position: static; }
+.tpls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tpls.strip { display: flex; overflow-x: auto; margin: 0 -16px; padding: 3px 16px 6px; }
+.tpls button { flex: none; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; min-width: 0; }
+.tpls.strip button { width: 150px; }
+.tpls canvas { display: block; width: 100%; aspect-ratio: 2000 / 1414; background: var(--wash); border: 1px solid var(--edge); margin-bottom: 4px; }
+.tpls [aria-pressed=true] { font-weight: 650; }
+.tpls [aria-pressed=true] canvas { outline: 3px solid var(--tick); }
+.who .row { padding: 4px 16px; }
+.who .check { padding: 12px 0; align-items: center; }
+.who select { width: 112px; flex: none; margin: 0; padding: 6px 8px; min-height: 42px; }

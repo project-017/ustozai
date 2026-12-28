@@ -271,3 +271,19 @@ test("ustoz vositalari: eslatma, qayd, xabar, ketma-ket tekshirish", async () =>
   assert.equal((await T(`t/s/${w1.id}`)).body.next, w2.id); assert.ok((await T(`t/s/${w2.id}`)).body.waiting >= 1);
   assert.equal(typeof (await T('t/home')).body.tomorrow, 'number'); assert.ok('avg' in (await T('t/stats/7')).body.prev);
 });
+
+test('sertifikat: yuborish, tarix, ota-onaga faqat yuborilgani', async () => {
+  const c = { student: kid, template: 'qish', doc: 'Diplom', award: 'Matematika <1>', text: 'A\'lo bilimi uchun taqdirlanadi.', cls: '4-A', signer: 'Ona', date: '2026-12-28', place: 1, image: jpg };
+  for (const x of [{ to: [] }, { to: ['parent'], image: '' }, { to: ['parent'], template: 'x' }, { to: ['parent'], place: 4 }, { to: ['parent'], text: ' ' }, { to: ['parent'], date: 'x' }]) assert.equal((await T('t/certs', { ...c, ...x })).status, 400, JSON.stringify(x));
+  await sql`insert into settings values ('group_id', '-100') on conflict (key) do update set value = '-100'`;
+  calls.length = 0;
+  const r = await T('t/certs', { ...c, to: ['group', 'parent', 'me'] }); assert.deepEqual(r.body.sent, { group: true, parent: true, me: true });
+  const by = (m, bot) => calls.filter((x) => x.method === m && x.bot === bot).map((x) => x.raw);
+  const ph = by('sendPhoto', 'parent'); assert.equal(ph.length, 2); assert.ok(ph.some((x) => x.includes('-100'))); assert.ok(ph.every((x) => x.includes('Matematika &lt;1&gt;') && x.includes('image/jpeg')));
+  assert.equal(by('sendDocument', 'teacher').length, 1);
+  const own = (await T('t/certs', { ...c, to: ['me'], award: 'Yashirin' })).body.id;
+  const seen = (await P(`child/${kid}/certs`)).body; assert.equal(seen.length, 1); assert.equal(seen[0].place, 1); assert.ok(seen[0].name);
+  assert.equal((await X(`child/${kid}/certs`)).status, 404); assert.notEqual((await P('t/certs', { ...c, to: ['group'] })).status, 200);
+  assert.equal((await T(`t/certs/${own}/send`, { to: ['parent'], image: jpg })).body.sent.parent, true); assert.equal((await P(`child/${kid}/certs`)).body.length, 2);
+  await T(`t/certs/${own}/delete`, {}); assert.equal((await T('t/certs')).body.length, 1);
+});

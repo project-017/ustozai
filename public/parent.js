@@ -1,5 +1,6 @@
 import { html, api, $, $$, toast, shrink, day, hm, isoDate, mark, meter, empty, ask, tgApp } from './ui.js';
 import { GAMES, playGame } from './games.js';
+import { drawCert, certJpg } from './cert.js';
 
 const star = html`<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l3.1 6.6 7.1.9-5.2 5 1.3 7.1L12 17.9l-6.3 3.5L7 14.3l-5.2-5 7.1-.9z"/></svg>`;
 const arrow = html`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>`;
@@ -21,6 +22,8 @@ function house(since, days, fresh) {
     <path d="M0 184Q60 170 130 180T260 178T375 182V197H0Z" fill="var(--bg)"/></svg>`;
 }
 const caption = (n) => (n ? `${n} ta deraza yondi. Har bir dars qilingan kun bitta derazani yoritadi.` : 'Birinchi topshiriqni bajaring, uyda birinchi chiroq yonadi.');
+
+const certOf = (x) => ({ template: x.template, doc: x.doc, award: x.award, text: x.body, name: x.name, cls: x.class_name, school: x.school, signer: x.signer, date: x.day, place: x.place });
 
 // Tanlangan farzand bo'limlar orasida saqlanadi
 let kidId = 0;
@@ -108,13 +111,15 @@ export const parentViews = {
 
   async results(me, { c }, nav) {
     const kid = pickKid(me, c);
-    const [d, cls] = await Promise.all([api(`child/${kid.id}`), api(`child/${kid.id}/class`)]);
+    const [d, cls, certs] = await Promise.all([api(`child/${kid.id}`), api(`child/${kid.id}/class`), api(`child/${kid.id}/certs`)]);
     const done = d.assignments.filter((a) => a.status), wait = d.gaps.filter((g) => !g.closed && !g.due), closed = d.gaps.filter((g) => g.closed);
     const last = done.filter((a) => a.pct !== null).sort((a, b) => new Date(a.done_at) - new Date(b.done_at)).slice(-12);
     const by = [...d.bySubject].sort((a, b) => b.pct - a.pct), top = by[0], low = by.at(-1);
     return {
+      ready: () => certs.forEach((x) => drawCert($(`[data-cert="${x.id}"]`), certOf(x), 480).catch(() => {})),
       on: {
         kid: (e, b) => nav.replace('results', { c: b.dataset.id }),
+        cert: (e, b) => nav.go('cert', { x: certs.find((y) => y.id === Number(b.dataset.id)) }),
         open: (e, b) => nav.go('task', { c: kid.id, a: b.dataset.id }),
         pick(e, b) {
           const x = last[b.dataset.i];
@@ -123,7 +128,8 @@ export const parentViews = {
         },
       },
       body: html`<header class="sheet"><h1>Natijalar</h1><p class="soft">${kid.name}</p></header>${chipsOf(me, kid)}
-        <h2 class="first">Shu hafta</h2>${widgets(d)}
+        ${certs.length > 0 && html`<h2 class="first">Sertifikatlar</h2><div class="certs">${certs.map((x) => html`<button data-act="cert" data-id="${x.id}"><canvas data-cert="${x.id}" width="480" height="339"></canvas><b>${x.doc}</b><span class="soft">${[x.place && `${x.place}-o'rin`, x.award].filter(Boolean).join(', ')}</span></button>`)}</div>`}
+        <h2 class="${!certs.length && 'first'}">Shu hafta</h2>${widgets(d)}
         ${!last.length ? empty("Birinchi baho chiqqach, natijalar grafigi shu yerda paydo bo'ladi.") : html`
         <h2>Oxirgi ishlar</h2><div class="card"><div class="plot">${last.map((x, i) => html`<button data-act="pick" data-i="${i}" aria-label="${x.subject}: ${x.pct}%"><i style="height:${Math.max(2, x.pct)}%"></i></button>`)}</div>
           <p class="read" style="margin-top:8px">Ustunni bosing, qaysi ish ekani chiqadi.</p></div>
@@ -134,6 +140,12 @@ export const parentViews = {
       ${done.length > 0 && html`<h2>Topshirilgan ishlar</h2><div class="list">${done.map((a) => html`<button class="row" data-act="open" data-id="${a.id}"><span class="grow"><b>${a.subject}</b><span class="soft">${a.topic}</span></span>
         ${a.status === 'done' ? mark(a.grade) : html`<span class="tag warn">tekshirilmoqda</span>`}</button>`)}</div>`}`,
     };
+  },
+
+  async cert(me, { x }) {
+    const src = await certJpg(certOf(x));
+    return { body: html`<header class="sheet"><h1>${x.doc}</h1><p class="soft">${[x.place && `${x.place}-o'rin`, x.award].filter(Boolean).join(', ')}</p></header>
+      <img class="photo" src="${src}" alt="${x.name}: ${x.doc}"><p class="soft" style="margin-top:12px">Rasmni bosib tursangiz, telefonga saqlash mumkin. </p>` };
   },
 
   async games(me, { c }, nav) {

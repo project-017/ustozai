@@ -26,7 +26,7 @@ const geminiUrl = await listen(async (req, res) => {
 });
 
 const admin = postgres(process.env.TEST_DATABASE_URL, { max: 1, onnotice() {} });
-await admin.unsafe('drop schema public cascade; create schema public;' + ['schema', '002_teachers', '003_games', '004_teacher_tools'].map((f) => fs.readFileSync(new URL(`../db/${f}.sql`, import.meta.url), 'utf8')).join('\n'));
+await admin.unsafe('drop schema public cascade; create schema public;' + ['schema', '002_teachers', '003_games', '004_teacher_tools', '005_certificates'].map((f) => fs.readFileSync(new URL(`../db/${f}.sql`, import.meta.url), 'utf8')).join('\n'));
 await admin.end();
 
 Object.assign(process.env, {

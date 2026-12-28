@@ -1,4 +1,4 @@
-import { sql, withDb } from '../lib/db.js';
+import { sql } from '../lib/db.js';
 import { botToken, verifyInitData, safeEqual } from '../lib/telegram.js';
 import { bySession } from '../lib/auth.js';
 import { onUpdate, onTeacherUpdate } from '../lib/hook.js';
@@ -7,10 +7,7 @@ import { parentRoute, teacherRoute, doLogin, HttpError } from '../lib/routes.js'
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
 
-// O'qish so'rovlari osilib qolsa, yangi ulanishda bir marta takrorlanadi. Yozish takrorlanmaydi.
-export const handle = (req) => withDb(() => respond(req), req.method === 'GET' ? Number(process.env.DB_RETRY_MS) || 5000 : 0);
-
-async function respond(req) {
+export async function handle(req) {
   const path = new URL(req.url).pathname.replace(/^\/api\/?/, '').replace(/\/$/, '');
   try {
     if (path === 'hook' || path === 'hook/ustoz') {

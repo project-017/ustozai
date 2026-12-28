@@ -7,6 +7,15 @@ const dmy = (d) => d.split('-').reverse().join('.');
 const MON = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek'];
 const STATE = { active: ['ok', "obuna faol"], trial: ['', 'sinovda'], free: ['', 'bepul'], late: ['warn', "muddati o'tdi"], unpaid: ['no', "to'lanmagan"], paused: ['no', "to'xtatilgan"] };
 const tag = (b) => html`<span class="tag ${STATE[b.state][0]}">${STATE[b.state][1]}</span>`;
+const MOOD = { live: ['ok', 'faol'], slow: ['warn', 'sust'], gone: ['no', 'kirmay qo\'ygan'], new: ['warn', 'hali kirmagan'] };
+const mood = (b) => html`<span class="tag ${MOOD[b.mood][0]}">${MOOD[b.mood][1]}</span>`;
+const seenText = (b) => (b.mood === 'new' ? "o'qituvchi hali kirmagan" : b.quiet === null ? 'faollik yo\'q' : b.quiet === 0 ? `oxirgi marta ${day(b.seen)} ${hm(b.seen)} da kirgan` : b.quiet <= 3 ? `${b.quiet} kun oldin kirgan` : `${b.quiet} kundan beri kirmagan`);
+const USED = { topshiriq: 'Topshiriq tuzish', ai_savol: "Sun'iy intellekt bilan savol tuzish", tekshirish: 'Ishlarni tekshirish', elon: "Guruhga e'lon", hisobot: 'Hisobot yuborish', eslatma: 'Eslatma yuborish', xabar: 'Ota-onaga xabar', jurnal: 'Jurnalni yuklab olish', sertifikat: 'Sertifikat berish' };
+// Ishlatilmagan funksiyalar ham ko'rinadi: nimani o'rgatish yoki olib tashlash kerakligi shundan bilinadi
+const usage = (list, sub) => {
+  const by = new Map(list.map((x) => [x.key, x])), max = Math.max(1, ...list.map((x) => x.n));
+  return html`<div class="list">${Object.entries(USED).map(([k, t]) => [t, by.get(k) || { n: 0, bots: 0 }]).sort((a, z) => z[1].n - a[1].n).map(([t, x]) => html`<div class="row"><span class="grow"><b>${t}</b>${sub && html`<span class="soft">${x.bots} ta botda</span>`}${bar(x.n / max * 100)}</span><span class="sum">${sp(x.n)}</span></div>`)}</div>`;
+};
 const leftText = (b) => (b.left === null ? 'muddatsiz' : b.left < 0 ? `${-b.left} kun oldin tugagan` : b.left === 0 ? 'bugun oxirgi kun' : `${b.left} kun qoldi`);
 const PAY = { pending: ['warn', 'kutilmoqda'], paid: ['ok', 'qabul qilingan'], rejected: ['no', 'rad etilgan'] };
 
@@ -21,7 +30,7 @@ const chart = (id, list, label, fmt, axis = sp) => {
 };
 const col = (e, b) => { $$('button', b.parentNode).forEach((x) => x.classList.toggle('on', x === b)); $(`#${b.dataset.to}`).textContent = b.dataset.text; };
 const month = (m) => `${MON[+m.slice(5) - 1]} ${m.slice(0, 4)}`;
-const botRow = (b) => html`<button class="row" data-act="bot" data-id="${b.id}"><span class="grow"><b>${b.name}</b><span class="soft">${[b.school, b.class_name].filter(Boolean).join(', ')}</span><span class="soft">${b.pupils} o'quvchi, ${leftText(b)}</span></span>${b.problem ? html`<span class="tag no">nosoz</span>` : tag(b)}</button>`;
+const botRow = (b) => html`<button class="row" data-act="bot" data-id="${b.id}"><span class="grow"><b>${b.name}</b><span class="soft">${[b.school, b.class_name].filter(Boolean).join(', ')}</span><span class="soft">${seenText(b)}</span><span class="soft">obuna: ${leftText(b)}</span></span>${b.problem ? html`<span class="tag no">nosoz</span>` : tag(b)}</button>`;
 
 const share = (r) => `Assalomu alaykum! Botingiz tayyor.
 
@@ -81,8 +90,9 @@ export const adminViews = {
   }),
   async home(me, _, nav) {
     const d = await api('a/home'), b = d.bots, live = b.filter((x) => !x.lock), paying = b.filter((x) => x.state === 'active' || (x.state === 'late' && x.paid));
-    const [prev, now] = d.money.slice(-2), mb = d.disk / 1048576, week = d.days.slice(-7).reduce((a, x) => a + x.n, 0);
+    const [prev, now] = d.money.slice(-2), mb = d.disk / 1048576;
     const soon = b.filter((x) => x.left !== null && x.status !== 'paused' && x.left <= 5).sort((x, y) => x.left - y.left);
+    const busy = live.filter((x) => x.days), asleep = live.filter((x) => x.mood === 'gone').sort((x, y) => (y.quiet ?? 999) - (x.quiet ?? 999));
     const fix = b.filter((x) => x.problem), cold = b.filter((x) => !x.home && !x.lock && !x.problem && (!x.entered || !x.has_group) && Date.now() - new Date(x.created_at) > 864e5);
     const todo = [!d.setup.price && "oylik narx", !d.setup.card && "karta raqami", !d.setup.ai && "sun'iy intellekt kaliti"].filter(Boolean);
     return {
@@ -91,11 +101,12 @@ export const adminViews = {
         ${d.pending.length > 0 && html`<h2 style="margin-top:0">Tasdiqlashingiz kerak</h2>${d.pending.map(payRow)}`}
         <div class="card"><p class="soft">Shu oyda tushgan pul</p><p class="big">${som(now.sum)}</p><p class="soft">${prev.sum ? `o'tgan oyda ${som(prev.sum)}` : `o'tgan oyda to'lov bo'lmagan`}</p>${chart('m', d.money.map((x) => [x.month, x.sum]), month, som, brief)}</div>
         <div class="kpis"><div><b>${b.length}</b><span class="soft">bot, ${paying.length} tasi pullik</span></div><div><b>${brief(paying.reduce((a, x) => a + x.price, 0))}</b><span class="soft">kutilayotgan oylik tushum, so'm</span></div>
-          <div><b>${sp(b.reduce((a, x) => a + x.pupils, 0))}</b><span class="soft">o'quvchi</span></div><div><b>${sp(week)}</b><span class="soft">ish 7 kunda topshirildi</span></div></div>
+          <div><b>${busy.length}/${live.length}</b><span class="soft">o'qituvchi 7 kunda ishlatdi</span></div><div><b>${sp(b.reduce((a, x) => a + x.parents, 0))}</b><span class="soft">ota-ona botlarga ulangan</span></div></div>
         ${fix.length > 0 && html`<h2>Tuzatish kerak</h2><div class="list">${fix.map((x) => html`<button class="row" data-act="bot" data-id="${x.id}"><span class="grow"><b>${x.name}</b><span class="soft">${x.problem}</span></span><span class="tag no">nosoz</span></button>`)}</div>`}
         ${soon.length > 0 && html`<h2>Obunasi tugayotganlar</h2><div class="list">${soon.map(botRow)}</div>`}
+        ${asleep.length > 0 && html`<h2>Kirmay qo'ygan o'qituvchilar</h2><p class="soft" style="margin-bottom:8px">Obunani uzaytirmasligi mumkin, bog'lanib ko'ring.</p><div class="list">${asleep.map((x) => html`<button class="row" data-act="bot" data-id="${x.id}"><span class="grow"><b>${x.name}</b><span class="soft">${seenText(x)}${x.phone ? `, ${x.phone}` : ''}</span></span>${mood(x)}</button>`)}</div>`}
         ${cold.length > 0 && html`<h2>Hali ishga tushmagan</h2><div class="list">${cold.map((x) => html`<button class="row" data-act="bot" data-id="${x.id}"><span class="grow"><b>${x.name}</b><span class="soft">${!x.entered ? "o'qituvchi hali kirmagan" : 'guruh ulanmagan'}${x.phone ? `, ${x.phone}` : ''}</span></span><span class="tag warn">yordam bering</span></button>`)}</div>`}
-        <h2>Topshirilgan ishlar, 14 kun</h2><div class="card">${chart('w', d.days.map((x) => [x.date, x.n]), (x) => dmy(x).slice(0, 5), (n) => `${sp(n)} ta ish`)}</div>
+        <h2>O'qituvchisi ishlagan botlar, 14 kun</h2><div class="card">${chart('w', d.days.map((x) => [x.date, x.n]), (x) => dmy(x).slice(0, 5), (n) => `${sp(n)} ta bot`)}</div>
         <h2>Baza xotirasi</h2><div class="card"><p>${mb.toFixed(0)} MB / 500 MB</p>${bar(mb / 5)}<p class="soft" style="margin-top:8px">${mb > 400 ? "To'lib qolyapti. Supabase tarifini oshiring." : "Bepul tarif chegarasi 500 MB. Eski rasmlar o'zi tozalanadi."}</p></div>
         <h2>So'nggi voqealar</h2>${d.events.length ? html`<div class="list">${d.events.map((x) => html`<div class="row"><span class="grow"><b>${x.text}</b><span class="soft">${[x.name, `${day(x.created_at)} ${hm(x.created_at)}`].filter(Boolean).join(', ')}</span></span></div>`)}</div>` : empty("Bot ochilsa yoki to'lov kelsa, shu yerda ko'rinadi.")}`,
       on: { col, bot: (e, x) => nav.go('bot', { id: x.dataset.id }), setup: () => nav.tab('settings'), ...payActs(nav) },
@@ -104,7 +115,7 @@ export const adminViews = {
 
   async bots(me, _, nav) {
     const l = await api('a/bots'); let q = '', f = 'all';
-    const groups = { all: ['Hammasi', () => true], good: ['Ishlayapti', (b) => !b.lock && !b.problem], due: ["To'lov kerak", (b) => ['late', 'unpaid'].includes(b.state)], bad: ["To'xtagan yoki nosoz", (b) => b.lock || b.problem] };
+    const groups = { all: ['Hammasi', () => true], good: ['Ishlayapti', (b) => !b.lock && !b.problem], quiet: ['Faol emas', (b) => !b.lock && b.mood !== 'live'], due: ["To'lov kerak", (b) => ['late', 'unpaid'].includes(b.state)], bad: ["To'xtagan yoki nosoz", (b) => b.lock || b.problem] };
     const draw = () => {
       const x = l.filter((b) => groups[f][1](b) && `${b.name} ${b.school} ${b.parent_username} ${b.teacher_username}`.toLowerCase().includes(q));
       $('#out').innerHTML = html`${x.length ? html`<div class="list">${x.map(botRow)}</div>` : html`<div class="card soft">Bunday bot topilmadi.</div>`}`;
@@ -149,14 +160,16 @@ export const adminViews = {
         ${b.problem && html`<div class="note no" style="margin-bottom:12px">${b.problem}</div>`}
         <div class="card"><div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:12px"><h3>Obuna</h3>${tag(b)}</div><dl class="facts"><dt>Narx</dt><dd>${b.price ? `${som(b.price)} / oy` : 'bepul'}</dd><dt>Tugash sanasi</dt><dd>${b.paid_until ? `${dmy(b.paid_until)} (${leftText(b)})` : 'muddatsiz'}</dd></dl>
           ${b.price > 0 && html`<button class="btn wide" style="margin-top:14px" data-act="pay">To'lov kiritish</button>`}</div>
-        <div class="kpis"><div><b>${b.pupils}</b><span class="soft">o'quvchi</span></div><div><b>${b.week}</b><span class="soft">ish 7 kunda</span></div><div><b>${b.totals.assignments}</b><span class="soft">topshiriq chiqarilgan</span></div><div><b>${b.totals.avg === null ? '–' : `${b.totals.avg}%`}</b><span class="soft">o'rtacha natija</span></div></div>
-        <div class="card"><h3 style="margin-bottom:10px">Holati</h3><dl class="facts"><dt>O'qituvchi boti</dt><dd>@${b.teacher_username}</dd><dt>Ota-onalar boti</dt><dd>@${b.parent_username}</dd><dt>Login</dt><dd>${b.login || '–'}</dd><dt>O'qituvchi</dt><dd>${b.entered ? 'kirgan' : 'hali kirmagan'}</dd><dt>Sinf guruhi</dt><dd>${b.has_group ? 'ulangan' : 'ulanmagan'}</dd><dt>Oxirgi faollik</dt><dd>${b.seen ? `${day(b.seen)} ${hm(b.seen)}` : "hali yo'q"}</dd>${b.phone && html`<dt>Telefon</dt><dd>${b.phone}</dd>`}</dl>
+        <div class="card"><div style="display:flex;justify-content:space-between;gap:10px"><h3>O'qituvchi faolligi, 30 kun</h3>${mood(b)}</div><p class="soft" style="margin-bottom:8px">${seenText(b)}</p>${chart('v', b.visits.map((x) => [x.date, x.n]), (x) => dmy(x).slice(0, 5), (n) => (n ? `${n} marta kirgan` : 'kirmagan'))}</div>
+        <div class="kpis"><div><b>${b.visits.filter((x) => x.n).length}</b><span class="soft">kun ishlatgan, 30 kundan</span></div><div><b>${b.totals.assignments}</b><span class="soft">topshiriq tuzgan</span></div><div><b>${b.parents_now}/${b.parents}</b><span class="soft">ota-ona 7 kunda kirgan</span></div><div><b>${b.totals.teachers}</b><span class="soft">o'qituvchi hisobi</span></div></div>
+        <div class="card"><h3 style="margin-bottom:10px">Holati</h3><dl class="facts"><dt>O'qituvchi boti</dt><dd>@${b.teacher_username}</dd><dt>Ota-onalar boti</dt><dd>@${b.parent_username}</dd><dt>Login</dt><dd>${b.login || '–'}</dd><dt>O'qituvchi</dt><dd>${b.entered ? 'kirgan' : 'hali kirmagan'}</dd><dt>Sinf guruhi</dt><dd>${b.has_group ? 'ulangan' : 'ulanmagan'}</dd><dt>Sinf hajmi</dt><dd>${b.pupils} o'quvchi</dd><dt>Ochilgan</dt><dd>${dmy(isoDate(b.created_at))}</dd>${b.phone && html`<dt>Telefon</dt><dd>${b.phone}</dd>`}</dl>
           ${b.note && html`<p class="note">${b.note}</p>`}<div id="health"></div>
           <div class="btns"><button class="btn alt small" data-act="check">Ishlashini tekshirish</button><button class="btn alt small" data-act="install">Qayta o'rnatish</button></div></div>
         <div class="list"><button class="row" data-act="msg"><span class="grow"><b>Xabar yozish</b><span class="soft">O'qituvchining bot chatiga boradi</span></span></button>
           <button class="row" data-act="edit"><span class="grow"><b>Ma'lumotlarni o'zgartirish</b><span class="soft">Ism, maktab, narx, muddat</span></span></button>
           <button class="row" data-act="token"><span class="grow"><b>Tokenni almashtirish</b><span class="soft">BotFather'da token yangilangan bo'lsa</span></span></button>
           <button class="row" data-act="pass"><span class="grow"><b>Yangi parol berish</b><span class="soft">O'qituvchi parolini unutgan bo'lsa</span></span></button></div>
+        <h2>Nimalarni ishlatadi, 30 kun</h2>${usage(b.used)}
         ${b.payments.length > 0 && html`<h2>To'lovlar</h2><div class="list">${b.payments.map((p) => html`<div class="row"><span class="grow"><b>${som(p.amount)}</b><span class="soft">${p.months} oy, ${p.method}, ${day(p.created_at)}</span></span><span class="tag ${PAY[p.status][0]}">${PAY[p.status][1]}</span></div>`)}</div>`}
         <div class="btns" style="margin-top:20px"><button class="btn ${b.status === 'paused' ? '' : 'alt'}" data-act="power">${b.status === 'paused' ? 'Botni yoqish' : "Botni to'xtatish"}</button>${!b.home && html`<button class="btn bad" data-act="del">O'chirish</button>`}</div>`,
       on: {
@@ -192,15 +205,16 @@ export const adminViews = {
   }),
 
   async stats(me, { d = 7 }, nav) {
-    const s = await api(`a/stats/${d}`), k = s.kpi, max = Math.max(1, ...s.bots.map((b) => b.works)), diff = k.works_before ? Math.round((k.works / k.works_before - 1) * 100) : null, lab = (x) => dmy(x).slice(0, 5);
+    const s = await api(`a/stats/${d}`), k = s.kpi, all = s.bots.length, lab = (x) => dmy(x).slice(0, 5), diff = k.busy - k.busy_before;
     return {
-      body: html`<header class="sheet"><h1>Statistika</h1><p class="soft">Hamma botlar bo'yicha</p></header><div class="chips">${[7, 14, 30].map((n) => html`<button class="chip" data-act="range" data-d="${n}" aria-pressed="${n === Number(d)}">${n} kun</button>`)}</div>
-        <div class="kpis"><div><b>${sp(k.works)}</b><span class="soft">topshirilgan ish${diff !== null && html`<br>oldingi davrdan ${diff >= 0 ? `${diff}% ko'p` : `${-diff}% kam`}`}</span></div><div><b>${k.busy}/${s.bots.length}</b><span class="soft">bot faol ishlatildi</span></div>
-          <div><b>${sp(k.pupils)}</b><span class="soft">o'quvchi, ${sp(k.parents)} ota-ona</span></div><div><b>${k.avg === null ? '–' : `${k.avg}%`}</b><span class="soft">o'rtacha natija</span></div>
-          <div><b>${sp(k.assignments)}</b><span class="soft">yangi topshiriq</span></div><div><b>${sp(k.practices)}</b><span class="soft">takrorlash mashqi</span></div><div><b>${sp(k.ai)}</b><span class="soft">javobni sun'iy intellekt tekshirdi</span></div><div><b>${sp(k.certs)}</b><span class="soft">sertifikat berildi</span></div></div>
-        <h2>Topshirilgan ishlar</h2><div class="card">${chart('w', s.works.map((x) => [x.date, x.n]), lab, (n) => `${sp(n)} ta`)}</div>
-        <h2>Yangi o'quvchilar</h2><div class="card">${chart('p', s.pupils.map((x) => [x.date, x.n]), lab, (n) => `${sp(n)} ta`)}</div>
-        <h2>Botlar faolligi</h2><div class="list">${s.bots.map((b) => html`<button class="row" data-act="bot" data-id="${b.id}"><span class="grow"><b>${b.name}</b><span class="soft">${b.pupils} o'quvchi${b.avg === null ? '' : `, o'rtacha ${b.avg}%`}</span>${bar(b.works / max * 100)}</span><span class="sum">${sp(b.works)}</span></button>`)}</div>`,
+      body: html`<header class="sheet"><h1>Statistika</h1><p class="soft">O'qituvchilar va botlar</p></header><div class="chips">${[7, 14, 30].map((n) => html`<button class="chip" data-act="range" data-d="${n}" aria-pressed="${n === Number(d)}">${n} kun</button>`)}</div>
+        <div class="kpis"><div><b>${k.busy}/${all}</b><span class="soft">o'qituvchi faol${diff !== 0 && html`<br>oldingi davrdan ${Math.abs(diff)} ta ${diff > 0 ? "ko'p" : 'kam'}`}</span></div><div><b>${k.tried ? `${Math.round(k.bought / k.tried * 100)}%` : '–'}</b><span class="soft">${k.tried ? `sinovdan keyin sotib oldi (${k.bought}/${k.tried})` : 'sinovni tugatgan bot hali yo\'q'}</span></div>
+          <div><b>${k.fresh}</b><span class="soft">yangi bot ochildi</span></div><div><b>${k.stopped}</b><span class="soft">bot hozir to'xtagan</span></div>
+          <div><b>${brief(k.money)}</b><span class="soft">tushum, so'm</span></div><div><b>${sp(k.parents_now)}/${sp(k.parents)}</b><span class="soft">ota-ona botga kirdi</span></div></div>
+        <h2>O'qituvchisi ishlagan botlar</h2><div class="card">${chart('w', s.days.map((x) => [x.date, x.n]), lab, (n) => `${sp(n)} ta bot`)}</div>
+        <h2>O'qituvchilar faolligi</h2><div class="list">${s.bots.map((b) => html`<button class="row" data-act="bot" data-id="${b.id}"><span class="grow"><b>${b.name}</b><span class="soft">${d} kundan ${b.days} kun ishlatgan, ${b.assignments} topshiriq</span>${b.quiet !== 0 && html`<span class="soft">${seenText(b)}</span>`}${bar(b.days / d * 100)}</span>${b.lock ? html`<span class="tag no">to'xtagan</span>` : mood(b)}</button>`)}</div>
+        <h2>Botlar qayergacha yetgan</h2><div class="list">${s.funnel.map(([t, n]) => html`<div class="row"><span class="grow"><b>${t}</b>${bar(all ? n / all * 100 : 0)}</span><span class="sum">${n}</span></div>`)}</div>
+        <h2>Qaysi funksiyalar ishlatiladi</h2>${usage(s.used, true)}`,
       on: { col, range: (e, b) => nav.replace('stats', { d: b.dataset.d }), bot: (e, b) => nav.go('bot', { id: b.dataset.id }) },
     };
   },

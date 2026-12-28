@@ -32,7 +32,7 @@ const geminiUrl = await listen(async (req, res) => {
 const admin = postgres(process.env.TEST_DATABASE_URL, { max: 1, onnotice() {} });
 await admin.unsafe(`drop schema public cascade; create schema public;
 do $$ declare r text; begin foreach r in array array['anon', 'authenticated', 'ustozai_app'] loop if not exists (select 1 from pg_roles where rolname = r) then execute 'create role ' || r; end if; end loop; end $$;
-alter role ustozai_app login;` + ['schema', '002_teachers', '003_games', '004_teacher_tools', '005_certificates', '006_platform', '007_isolation', 'access'].map((f) => fs.readFileSync(new URL(`../db/${f}.sql`, import.meta.url), 'utf8')).join('\n'));
+alter role ustozai_app login;` + ['schema', '002_teachers', '003_games', '004_teacher_tools', '005_certificates', '006_platform', '007_isolation', '008_activity', 'access'].map((f) => fs.readFileSync(new URL(`../db/${f}.sql`, import.meta.url), 'utf8')).join('\n'));
 await admin.end();
 
 Object.assign(process.env, {

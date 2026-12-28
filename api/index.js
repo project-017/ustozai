@@ -1,6 +1,6 @@
 import { sql, withDb, asBot, asPlatform } from '../lib/db.js';
 import { botToken, verifyInitData, safeEqual } from '../lib/telegram.js';
-import { bySession } from '../lib/auth.js';
+import { bySession, touch } from '../lib/auth.js';
 import { onUpdate, onTeacherUpdate } from '../lib/hook.js';
 import { cronAll } from '../lib/billing.js';
 import { loadBot, hookSecret, isOwner } from '../lib/bots.js';
@@ -69,6 +69,7 @@ async function inBot(req, path, body) {
     const teacher = await bySession(req.headers.get('x-session'), who.id);
     if (!teacher) return json({ error: 'Login va parol bilan kiring', login: true }, 401);
     const out = await teacherRoute(teacher, req.method, path, body);
+    await touch(teacher, req.method, path);
     return out instanceof Response ? out : json(out);
   }
   const name = [who.first_name, who.last_name].filter(Boolean).join(' ').slice(0, 100);
@@ -76,6 +77,7 @@ async function inBot(req, path, body) {
   let [user] = await sql`select * from users where tg_id = ${who.id}`;
   if (user?.name !== name) [user] = await sql`insert into users (tg_id, name) values (${who.id}, ${name})
     on conflict (bot_id, tg_id) do update set name = excluded.name returning *`;
+  if (!(Date.now() - user.seen_at < 36e5)) await sql`update users set seen_at = now() where tg_id = ${who.id}`;
   const out = await parentRoute(user, req.method, path, body);
   return out instanceof Response ? out : json(out);
 }

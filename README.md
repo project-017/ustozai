@@ -13,7 +13,7 @@ Bot tokenlari `bots` jadvalida `HOOK_SECRET` dan olingan kalit bilan shifrlangan
 - `public/` – Mini App (yig'ishsiz, oddiy JS)
 - `api/index.js` – Vercel funksiyasi: Mini App API, webhooklar (`/api/hook/<id>/parent`, `/api/hook/<id>/ustoz`, `/api/hook/admin`; `/api/hook` va `/api/hook/ustoz` 1-botniki), jadval (`/api/cron`)
 - `lib/` – baholash, AI (Gemini), bot, jadval mantig'i
-- `db/schema.sql`, `db/002_teachers.sql`, `db/003_games.sql`, `db/004_teacher_tools.sql`, `db/005_certificates.sql`, `db/006_platform.sql`, `db/007_isolation.sql`, `db/access.sql` (shu tartibda) – Supabase Postgres jadvallari va ilova foydalanuvchisi
+- `db/schema.sql`, `db/002_teachers.sql`, `db/003_games.sql`, `db/004_teacher_tools.sql`, `db/005_certificates.sql`, `db/006_platform.sql`, `db/007_isolation.sql`, `db/008_activity.sql`, `db/access.sql` (shu tartibda) – Supabase Postgres jadvallari va ilova foydalanuvchisi
 
 ## Muhit o'zgaruvchilari (Vercel)
 `DATABASE_URL`, `HOOK_SECRET`, `CRON_SECRET`. Bot tokenlari, umumiy Gemini kaliti va obuna sozlamalari admin paneldan kiritiladi va bazada turadi.

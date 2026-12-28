@@ -87,6 +87,21 @@ test('botlar bir-birining ma\'lumotini ko\'rmaydi', async () => {
   assert.equal((await asPlatform(() => appSql`select 1 from students`)).length, 2);
 });
 
+test('o\'qituvchi faolligi: kirish, funksiya, holat', async () => {
+  const T2 = as(60, 'Nodira', T, two), row = async () => (await sql`select visits, used from teacher_days where bot_id = 2 and day = ${today}`)[0];
+  await T2('t/home'); assert.equal((await row()).visits, 1);
+  await sql`update teacher_days set last_at = now() - interval '40 minutes' where bot_id = 2`; await T2('t/home'); await T2('t/home'); assert.equal((await row()).visits, 2);
+  await sql`insert into settings (bot_id, key, value) values (2, 'group_id', '-2')`;
+  for (const t of ['Bir', 'Ikki']) assert.equal((await T2('t/announce', { text: t })).status, 200);
+  assert.equal((await T2('t/announce', { text: '' })).status, 400); assert.equal((await row()).used.elon, 2); // xato urinish sanalmaydi
+  await sql`delete from settings where bot_id = 2 and key = 'group_id'`;
+  let b = (await A('a/bots/2')).body; assert.equal(b.mood, 'live'); assert.equal(b.days, 1); assert.equal(b.visits.length, 30); assert.equal(b.visits.at(-1).n, 2); assert.equal(b.used.find((x) => x.key === 'elon').n, 2); assert.equal(b.parents_now, 1);
+  const s = (await A('a/stats/7')).body, me = s.bots.find((x) => x.id === 2); assert.equal(me.days, 1); assert.equal(me.visits, 2); assert.equal(s.days.at(-1).n, s.kpi.busy); assert.equal(s.funnel[0][1], 2); assert.equal(s.funnel[1][1], 2);
+  assert.ok(!JSON.stringify([s, b]).includes('Ikkinchi Bola'));
+  await sql`update teacher_days set last_at = now() - interval '9 days', day = day - 9 where bot_id = 2`;
+  b = (await A('a/bots/2')).body; assert.equal(b.mood, 'gone'); assert.equal(b.quiet, 9); assert.equal(b.days, 0); assert.equal((await A('a/stats/7')).body.kpi.busy_before >= 1, true);
+});
+
 test('webhook va jadval har bir botda o\'z tokeni bilan ishlaydi', async () => {
   const start = { message: { chat: { id: 50, type: 'private' }, from: { id: 50 }, text: '/start' } };
   assert.equal((await hook(start, 'hook', 'hook/2/parent')).status, 403); assert.equal((await hook(start, bots.hookSecret('2:teacher'), 'hook/2/parent')).status, 403);

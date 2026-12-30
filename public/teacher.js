@@ -1,4 +1,4 @@
-import { html, api, $, $$, toast, shrink, day, hm, isoDate, mark, meter, empty, photoUrl, ask, tgApp, session } from './ui.js';
+import { html, api, $, $$, toast, shrink, day, hm, isoDate, mark, bar, meter, empty, photoUrl, ask, tgApp, session } from './ui.js';
 import { certViews } from './teacher-certs.js';
 
 const TYPES = { choice: 'Variantli', short: 'Qisqa javob', open: 'Yozma ish' };
@@ -17,7 +17,6 @@ Variantsiz savolda A-D qatorlarini yozma.`;
 const workRow = (w, act = 'review') => html`<button class="row" data-act="${w.sid ? act : ''}" data-id="${w.sid}" ${!w.sid && 'disabled'}><span class="grow"><b>${w.name || w.subject}</b>${w.topic && html`<span class="soft">${w.topic}</span>`}${w.late && html`<span class="soft">kechikib topshirgan</span>`}</span>
   ${w.status === 'done' ? mark(w.grade) : w.status ? html`<span class="tag warn">${w.status === 'ai' ? 'AI tekshirmoqda' : 'tekshirish kerak'}</span>` : html`<span class="tag no">topshirmagan</span>`}</button>`;
 
-const cell = (m) => (!m ? html`<span class="soft" aria-label="topshirmagan">–</span>` : html`<button data-act="review" data-id="${m.sid}">${m.status === 'done' ? mark(m.grade) : html`<span class="wait">${m.status === 'ai' ? 'AI' : 'ko\'rish'}</span>`}</button>`);
 const shortDay = (d) => `${+d.slice(8)}.${d.slice(5, 7)}`;
 const creds = (r) => html`<div class="card"><h3>Kirish ma'lumotlari</h3><p class="soft">Parol faqat hozir ko'rinadi. Nusxalab, ustozning o'ziga shaxsiy xabarda yuboring.</p>
   <p class="cred" id="cred">Bot: @${r.bot}<br>Login: <b>${r.login}</b><br>Parol: <b>${r.password}</b></p><button class="btn wide" data-act="copy">Nusxalash</button></div>`;
@@ -42,6 +41,22 @@ const NEWS = [
   ["Yig'ilish", "Hurmatli ota-onalar! Ertaga soat 18:00 da onlayn yig'ilish bo'ladi. Havolani shu yerga yuboraman."],
 ];
 const addText = (el, t) => { el.value = `${el.value.trim()} ${t}`.trim(); };
+
+// Jurnal: tanlangan bo'lim va ochilgan o'quvchi, ish tekshirib qaytganda ham saqlanadi
+let tab = 'all', openId = '';
+const comma = (n) => String(Math.round(n * 10) / 10).replace('.', ',');
+const pip = (m) => (!m ? '' : m.status === 'done' ? 'on' : 'wait');
+const result = (a, m) => (!m ? html`<div class="res"><span>${a.subject}</span><i>topshirmagan</i></div>`
+  : html`<button class="res" data-act="review" data-id="${m.sid}"><span>${a.subject}</span>${m.status === 'done' ? mark(m.grade) : html`<b>${m.status === 'ai' ? 'AI tekshirmoqda' : "ko'rish"}</b>`}</button>`);
+const check = (r) => html`<button class="row slim" data-act="review" data-id="${r.id}"><span class="grow"><b>${r.name}</b><span class="soft">${r.subject}</span></span><span class="tag warn">tekshirish</span></button>`;
+const nudgeBtn = (s) => (nudged(s.nudged_at) ? html`<span class="tag">${hm(s.nudged_at)} da eslatildi</span>` : html`<button class="btn alt small" data-act="nudge" data-id="${s.id}">Eslatish</button>`);
+const pupil = (s, list) => html`<details class="pupil" data-id="${s.id}" ${String(s.id) === openId && 'open'}><summary><span class="grow"><b>${s.name}</b>
+${list.length > 1 && html`<span class="pips" aria-hidden="true">${list.map((a) => html`<i class="${pip(s.marks[a.id])}"></i>`)}</span>`}</span>
+    ${list.length > 1 && html`<span class="num" aria-label="${list.length} tadan ${s.n} ta topshirilgan">${s.n}/${list.length}</span>`}${s.avg ? mark(comma(s.avg)) : html`<span class="mark none" aria-label="Baho yo'q">–</span>`}</summary>
+  <div class="results">${list.map((a) => result(a, s.marks[a.id]))}</div>${s.miss.length > 0 && html`<div class="foot">${nudgeBtn(s)}</div>`}</details>`;
+const debtor = (s, list) => html`<div class="row"><span class="grow"><b>${s.name}</b><span class="soft">${!s.n && list.length > 1 ? 'hech birini topshirmagan' : s.miss.length > 3 ? `${s.miss.length} ta ish qoldi` : s.miss.map((a) => a.subject).join(', ')}</span></span>${nudgeBtn(s)}</div>`;
+const work = (a, total, same) => html`<button class="row work" data-act="open" data-id="${a.id}"><span class="grow"><b>${a.subject}</b><span class="soft">${a.topic}</span>${!same && html`<span class="soft">${day(a.due_at)} ${hm(a.due_at)} gacha</span>`}${bar(total && 100 * a.n / total)}</span>
+  <span class="num">${a.n}/${total}<small>${a.pct === null ? 'baho yo\'q' : `${a.pct}%`}</small></span></button>`;
 
 export const teacherViews = {
   ...certViews,
@@ -103,9 +118,25 @@ export const teacherViews = {
   async today(me, _, nav) {
     const d = await api('t/home'), pg = d.pending_group;
     me.group = d.group;
-    const late = d.journal.map((s) => ({ ...s, miss: d.today.filter((a) => !s.marks[a.id]) })).filter((s) => s.miss.length);
-    const total = d.today.length * d.journal.length, done = d.today.reduce((n, a) => n + d.journal.filter((s) => s.marks[a.id]).length, 0);
-    const graded = d.today.reduce((n, a) => n + a.graded, 0), avg = graded ? Math.round(d.today.reduce((n, a) => n + (a.pct || 0) * a.graded, 0) / graded) : null;
+    const list = d.today, same = list.every((a) => a.due_at === list[0].due_at);
+    const pupils = d.journal.map((s) => {
+      const done = Object.values(s.marks), graded = done.filter((m) => m.status === 'done');
+      return { ...s, n: done.length, avg: graded.length ? graded.reduce((n, m) => n + m.grade, 0) / graded.length : null, miss: list.filter((a) => !s.marks[a.id]) };
+    });
+    const late = pupils.filter((s) => s.miss.length).sort((a, b) => b.miss.length - a.miss.length);
+    const total = list.length * pupils.length, done = pupils.reduce((n, s) => n + s.n, 0);
+    const graded = list.reduce((n, a) => n + a.graded, 0), avg = graded ? Math.round(list.reduce((n, a) => n + (a.pct || 0) * a.graded, 0) / graded) : null;
+    const panel = () => (tab === 'subjects' ? html`<div class="list">${list.map((a) => work(a, d.students, same))}</div>`
+      : tab === 'late' ? (!late.length ? empty('Hamma topshirgan. Barakalla!') : html`<div class="list">${late.map((s) => debtor(s, list))}</div>
+          ${late.some((s) => !nudged(s.nudged_at)) && html`<button class="btn wide" style="margin-top:12px" data-act="nudgeAll">Hammasiga eslatish</button>`}`)
+        : !pupils.length ? html`<div class="card soft">Hali o'quvchi qabul qilinmagan.</div>`
+          : html`<div class="list">${pupils.map((s) => pupil(s, list))}</div>${list.length > 1 && html`<p class="key soft"><i class="on"></i>baholangan <i class="wait"></i>tekshirilmoqda <i></i>topshirmagan</p>`}`);
+    const draw = () => {
+      $$('.seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.k === tab));
+      const out = $('#jurnal'); if (!out) return;
+      out.innerHTML = panel();
+      $$('details', out).forEach((x) => x.addEventListener('toggle', () => { if (x.open) { $$('details[open]', out).forEach((y) => { if (y !== x) y.open = false; }); openId = x.dataset.id; } else if (openId === x.dataset.id) openId = ''; }));
+    };
     return {
       body: html`<header class="sheet"><h1>${me.class_name}</h1><p class="soft">${isoDate().split('-').reverse().join('.')}, ${d.students} o'quvchi</p></header>
         ${!me.group && pg && html`<div class="card"><h3>«${pg.title}» guruhi ulanishni so'rayapti</h3><p class="soft">Sizning sinf guruhingiz bo'lsa, ulang. Topshiriqlar shu guruhga chiqadi.</p>
@@ -113,24 +144,21 @@ export const teacherViews = {
         ${!me.group && !pg && html`<div class="card"><h3>Sinf guruhini ulang</h3><p class="soft">Ota-onalar boti (@${me.parent_bot}) guruhga qo'shilgach, topshiriqlar guruhga chiqadi va ota-onalar ro'yxatdan o'tadi.</p>
           <button class="btn wide" style="margin-top:12px" data-act="group">Guruhga qo'shish</button></div>`}
         ${me.sub && me.sub.left <= 3 && html`<div class="card plan"><p><b>${me.sub.left < 0 ? 'Bot obunasi tugadi.' : me.sub.left === 0 ? 'Bot obunasining bugun oxirgi kuni.' : `Bot obunasi ${me.sub.left} kundan keyin tugaydi.`}</b></p><button class="btn alt small" data-act="sub">To'lash</button></div>`}
-        ${total > 0 && html`<div class="kpis"><div><b>${done}/${total}</b><span class="soft">ish topshirildi</span></div><div><b>${avg === null ? '–' : `${avg}%`}</b><span class="soft">o'rtacha natija</span></div>
-          <div><b>${late.length}</b><span class="soft">o'quvchi hali to'liq topshirmagan</span></div><div><b>${d.review.length}</b><span class="soft">ish tekshirishingizni kutyapti</span></div></div>`}
-        ${!d.tomorrow && html`<div class="card plan"><p><b>Ertaga chiqadigan topshiriq yo'q.</b> Hozir tuzib qo'ysangiz, o'zi chiqadi.</p><button class="btn alt small" data-act="tomorrow">Tuzish</button></div>`}
+        ${total > 0 && html`<div class="kpis three"><div><b>${Math.round(100 * done / total)}%</b><span class="soft">${done}/${total} ish topshirildi</span></div><div><b>${avg === null ? '–' : `${avg}%`}</b><span class="soft">o'rtacha natija</span></div>
+          <div><b>${d.review.length}</b><span class="soft">tekshirish kerak</span></div></div>`}
+        ${!d.tomorrow && html`<div class="card plan"><p>Ertaga chiqadigan topshiriq yo'q</p><button class="btn alt small" data-act="tomorrow">Tuzish</button></div>`}
         <button class="btn ${!me.group && 'alt'} wide" data-act="new">Yangi topshiriq</button>
         ${d.pending.length > 0 && html`<h2>Yangi so'rovlar</h2><div class="list">${d.pending.map((p) => html`<div class="row"><span class="grow"><b>${p.name}</b><span class="soft">ota-ona: ${p.parent}</span></span>
           <button class="btn bad small" data-act="reject" data-id="${p.id}">Rad etish</button><button class="btn small" data-act="approve" data-id="${p.id}">Qabul</button></div>`)}</div>`}
-        ${d.review.length > 0 && html`<h2>Tekshirishingiz kerak</h2><div class="list">${d.review.map((r) => html`<button class="row" data-act="review" data-id="${r.id}"><span class="grow"><b>${r.name}</b><span class="soft">${r.subject}: ${r.topic}</span></span><span class="tag warn">tekshirish</span></button>`)}</div>`}
-        <h2>Bugungi jurnal</h2>
-        ${!d.today.length ? empty("Bugun faol topshiriq yo'q. Topshiriq chiqqach, kim topshirgani va bahosi shu yerda ko'rinadi.") : html`
-          ${d.journal.length > 0 && html`<div class="journal"><table><thead><tr><th scope="col">O'quvchi</th>${d.today.map((a) => html`<th scope="col">${a.subject}</th>`)}</tr></thead>
-            <tbody>${d.journal.map((s) => html`<tr><th scope="row">${s.name}</th>${d.today.map((a) => html`<td>${cell(s.marks[a.id])}</td>`)}</tr>`)}</tbody></table></div>`}
-          <div class="list" style="margin-top:12px">${d.today.map((a) => html`<button class="row" data-act="open" data-id="${a.id}"><span class="grow"><b>${a.subject}</b><span class="soft">${a.topic}</span><span class="soft">${day(a.due_at)} ${hm(a.due_at)} gacha</span></span><span class="tag">${a.n}/${d.students}</span></button>`)}</div>`}
-        ${late.length > 0 && html`<h2>Hali topshirmaganlar</h2><div class="list">${late.map((s) => html`<div class="row"><span class="grow"><b>${s.name}</b><span class="soft">${s.miss.length === d.today.length && s.miss.length > 1 ? 'hech birini topshirmagan' : s.miss.map((a) => a.subject).join(', ')}</span></span>
-          ${nudged(s.nudged_at) ? html`<span class="tag">${hm(s.nudged_at)} da eslatildi</span>` : html`<button class="btn alt small" data-act="nudge" data-id="${s.id}">Eslatish</button>`}</div>`)}</div>
-          ${late.some((s) => !nudged(s.nudged_at)) && html`<button class="btn wide" style="margin-top:12px" data-act="nudgeAll">Hammasiga eslatish</button>`}`}
+        ${d.review.length > 0 && html`<h2>Tekshirishingiz kerak</h2><div class="list">${d.review.slice(0, 3).map(check)}${d.review.length > 3 && html`<details class="rest"><summary>Yana ${d.review.length - 3} ta ish</summary>${d.review.slice(3).map(check)}</details>`}</div>`}
+        <h2>Jurnal</h2>
+        ${!list.length ? empty("Hozir faol topshiriq yo'q. Topshiriq chiqqach, kim topshirgani va bahosi shu yerda ko'rinadi.") : html`<p class="soft due">${list.length > 1 ? `${list.length} ta faol topshiriq` : `${list[0].subject}: ${list[0].topic}`}${same && html`, <span class="nb">muddat ${day(list[0].due_at)} ${hm(list[0].due_at)} gacha</span>`}</p>
+          <div class="seg">${[['all', "O'quvchilar"], ['subjects', 'Fanlar'], ['late', `Topshirmagan: ${late.length}`]].map(([k, t]) => html`<button data-act="tab" data-k="${k}">${t}</button>`)}</div><div id="jurnal"></div>`}
         <button class="btn alt wide" style="margin-top:20px" data-act="certs">Sertifikat tayyorlash</button>
         <div class="btns"><button class="btn alt" data-act="announce">E'lon yuborish</button><button class="btn alt" data-act="report">Bugungi hisobot</button></div>`,
+      ready: draw,
       on: {
+        tab: (e, b) => { tab = b.dataset.k; draw(); },
         group: () => tgApp.openTelegramLink(`https://t.me/${me.parent_bot}?startgroup=sinf`),
         link: async () => { await api('t/group', { id: pg.id }); toast('Guruh ulandi'); await nav.refresh(); },
         new: () => nav.go('edit'),
@@ -169,7 +197,7 @@ export const teacherViews = {
         ${d.hard.length > 0 && html`<h2>Sinf qiynalgan mavzular</h2><div class="card">${d.hard.map((h, i) => html`<div class="topic">${meter(h.skill, h.pct, h.subject)}<button class="btn alt small" data-act="drill" data-i="${i}">Shu mavzuda topshiriq tuzish</button></div>`)}</div>`}
         <h2>Fanlar bo'yicha o'rtacha natija</h2><div class="card">${d.subjects.map((s) => meter(s.subject, s.avg, `${s.done}/${s.expected} topshirilgan`))}</div>
         <h2>Baholar soni</h2><div class="card">${d.grades.map((g) => html`<div class="meter"><div><span>«${g.grade}» baho</span><b>${g.n}</b></div><div class="bar"><i style="width:${100 * g.n / max}%"></i></div></div>`)}</div>
-        <h2>O'quvchi va fanlar</h2><div class="journal heat"><table><thead><tr><th scope="col">O'quvchi</th>${subj.map((s) => html`<th scope="col">${s}</th>`)}</tr></thead>
+        <h2>O'quvchi va fanlar</h2><div class="journal heat"><table><thead><tr><th scope="col">O'quvchi</th>${subj.map((s) => html`<th scope="col"><span>${s}</span></th>`)}</tr></thead>
           <tbody>${d.students.map((s) => html`<tr><th scope="row">${s.name}</th>${subj.map((x) => { const v = s.subjects[x] ?? null; return html`<td style="${v !== null && `background:color-mix(in srgb, var(--fill) ${Math.round(v * .45)}%, var(--paper))`}">${v === null ? '–' : v}</td>`; })}</tr>`)}</tbody></table></div>
         <p class="soft" style="margin-top:8px">Raqamlar o'rtacha foiz. Katak qanchalik to'q bo'lsa, natija shuncha yuqori.</p>`}`,
       on: {
